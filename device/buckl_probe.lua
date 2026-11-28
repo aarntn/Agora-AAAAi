@@ -94,20 +94,18 @@ end)
 -- ---------------------------------------------------------------------------------------------
 -- POST /api/lua/buckl/screen : the laptop pushes BUCKL's screen state (same JSON as
 -- /buckl/device/screen; reference rendering at http://localhost:8000/buckl/board).
--- UNTESTED: the Claw display / vibration modules are not documented in this repo. Everything is
--- wrapped in pcall, and the reply says whether it was drawn, so the laptop's preflight shows it.
--- TODO for the board's coding agent: implement draw() with Claw's real display API (480x480):
---   full-screen background = s.color, big centred s.title, smaller s.line below, s.hint at the
---   bottom, s.countdown (if not nil) as a big number; flash the background while s.alarm is true.
+-- Draws with Claw's display API (see draw() below). Alarm: the background flashes and the
+-- motor buzzes on each push (the countdown pushes once a second). Everything is wrapped in
+-- pcall, and the reply says whether it was drawn/buzzed, so the laptop's preflight shows it.
 -- ---------------------------------------------------------------------------------------------
 local json_ok, json = pcall(require, "json")
 if not json_ok then json_ok, json = pcall(require, "cjson") end
 local display_ok, display = pcall(require, "display")
-local lvgl_ok, lvgl = pcall(require, "lvgl")
-local vib_ok, vibration = pcall(require, "vibration")
+-- Vibration motor (GPIO 8) belongs to Claw; drive it through its system_control capability,
+-- which runs the motor for duration_ms (10..5000) and switches it off on a timer (non-blocking).
+local cap_ok, capability = pcall(require, "capability")
 
-local latest = nil          -- last screen JSON (decoded), kept so draw() can redraw/flash
-local last_alarm = false
+local latest = nil          -- last screen JSON (decoded)
 
 -- Claw `display` API (esp-claw lua_module_display): screen = display.open();
 -- screen:begin({clear=c}) -> fill_rect / text / measure_text -> screen:present().
@@ -222,11 +220,13 @@ local function draw(s)
   return true
 end
 
-local function buzz(on)
-  if not vib_ok then return end
-  pcall(function()
-    if on and vibration.start then vibration.start() elseif (not on) and vibration.stop then vibration.stop() end
-  end)
+local function buzz(ms)     -- -> true, or false + reason
+  if not cap_ok then return false, "no capability module" end
+  local ok, called, out, err = pcall(capability.call, "system_control",
+                                     { operation = "vibrate", duration_ms = ms })
+  if not ok then return false, tostring(called) end
+  if not called then return false, tostring(err or out) end
+  return true
 end
 
 app:post("/screen", function(req)
@@ -238,9 +238,19 @@ app:post("/screen", function(req)
     return { json = { ok = false, drawn = false, reason = "bad json" }, status = 400 }
   end
   latest = s
-  if s.alarm ~= last_alarm then buzz(s.alarm); last_alarm = s.alarm end
+  local buzzed, buzz_err = false, ""
+  if s.alarm then buzzed, buzz_err = buzz(600) end   -- 0.6 s per push: pulses with the flash
   local drawn, err = pcall(draw, s)
-  return { json = { ok = true, drawn = drawn, reason = drawn and "" or tostring(err) } }
+  return { json = { ok = true, drawn = drawn, reason = drawn and "" or tostring(err),
+                    buzzed = buzzed, buzz_error = buzz_err or "" } }
+end)
+
+-- GET /api/lua/buckl/buzz?ms=300 : test the motor from the laptop.
+app:get("/buzz", function(req)
+  local ms = math.tointeger(tonumber((req.query or {}).ms or "") or 300) or 300
+  if ms < 10 then ms = 10 elseif ms > 5000 then ms = 5000 end
+  local ok, err = buzz(ms)
+  return { json = { ok = ok, ms = ms, error = err or "" } }
 end)
 
 print(app:url())
