@@ -1,4 +1,4 @@
-# BUCKL on ESP-Mosaico: run it
+# Kopilot on ESP-Mosaico: run it
 
 Physical AI Hackathon Malaysia 2026. Plan: `docs/BUCKL_MOSAICO_PLAN.md`. Architecture: `docs/BUCKL_MOSAICO_ARCHITECTURE.md`.
 
@@ -51,7 +51,7 @@ Open <http://localhost:8000/buckl/> → **Enable alarm sound** → look at the c
 2. `.env`: `BUCKL_VOICE=device`, `AGORA_APP_ID`, `AGORA_CUSTOMER_ID`, `AGORA_CUSTOMER_SECRET` (Console → RESTful API),
    `BUCKL_FRAME_SOURCE=webcam`.
 3. Start a conversation on the board, then press **Link board voice** on the dashboard: the board should say
-   "BUCKL is connected." From then on, microsleep / Car Check events make the board speak first.
+   "Kopilot is connected." From then on, microsleep / Car Check events make the board speak first.
 
 ## 4b. Agora voice on the laptop (fallback, deck p.17 diagram)
 
@@ -60,7 +60,7 @@ Open <http://localhost:8000/buckl/> → **Enable alarm sound** → look at the c
 3. Dashboard → **Start voice (Agora)**. The backend starts the agent with the Agora Agents SDK (`agora-agents`):
    Deepgram STT → LLM → MiniMax TTS (Agora-managed, no vendor keys), new channel, tokens generated from the certificate.
    The page joins the same RTC channel with the Agora Web SDK, using the laptop mic and speaker. Allow the microphone.
-4. The agent greets you and runs the pre-drive questions. BUCKL events (microsleep, harsh brake, Car Check) make it speak first (`session.say`, priority INTERRUPT).
+4. The agent greets you and runs the pre-drive questions. Kopilot events (microsleep, harsh brake, Car Check) make it speak first (`session.say`, priority INTERRUPT).
 5. With `BUCKL_PUBLIC_URL` set, the agent can call `getDriverState`, `cancelAlert`, `startCarCheck`, `getCarCheck`, `submitPredriveAnswers` ("I'm OK" by voice cancels the countdown). Without it, voice still works but the button gives "I'm OK".
 6. **Stop voice** when done: it calls leave so Agora minutes stop. The agent also leaves after 60 s idle.
 

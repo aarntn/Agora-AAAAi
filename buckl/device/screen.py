@@ -21,7 +21,7 @@ def _screen_en(s, car=None):
         return base | walkaround_screen(walk)
     if s['mode'] != 'car_check' and phase == 'predrive':
         return base | {'state': 'predrive', 'title': 'PRE-DRIVE CHECK', 'color': '#0A9DFF',
-                       'line': "Answer BUCKL's 4 questions", 'hint': 'Tap: skip & start'}
+                       'line': "Answer Kopilot's 4 questions", 'hint': 'Tap: skip & start'}
     if s['mode'] != 'car_check' and phase == 'ready':
         level = (s.get('predrive') or {}).get('level', 'safe')
         title, colour = VERDICT.get(level, VERDICT['safe'])
@@ -83,7 +83,7 @@ def walkaround_screen(walk):
 # ---- Bahasa Melayu on the board (driver language set by the agent's setDriverLanguage tool) -------------
 # ASCII only: the board's built-in font has no other glyphs, and Malay needs none.
 MS = {
-    'PRE-DRIVE CHECK': 'SEMAKAN AWAL', "Answer BUCKL's 4 questions": 'Jawab 4 soalan BUCKL',
+    'PRE-DRIVE CHECK': 'SEMAKAN AWAL', "Answer Kopilot's 4 questions": 'Jawab 4 soalan Kopilot',
     'READY TO DRIVE': 'SEDIA MEMANDU', 'BREAK FIRST': 'REHAT DULU', "DON'T DRIVE": 'JANGAN MEMANDU',
     'TRIP DONE': 'PERJALANAN TAMAT', 'ALERT': 'BERJAGA', 'TIRED': 'MENGANTUK', 'EYES CLOSED': 'MATA TERTUTUP',
     'NO FACE': 'TIADA WAJAH', 'WAKE UP': 'BANGUN', 'CAR CHECK': 'SEMAKAN KERETA',

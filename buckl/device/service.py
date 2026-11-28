@@ -1,4 +1,4 @@
-"""BUCKL device loop: board frames + IMU -> EyeEngine, motion, alarm, countdown, agent voice.
+"""Kopilot device loop: board frames + IMU -> EyeEngine, motion, alarm, countdown, agent voice.
 
 Safety order on a microsleep: 1) local alarm state (the dashboard page beeps), 2) agent speaks,
 3) 10-second countdown, 4) SIMULATED emergency text. Voice failing never blocks 1-3.
@@ -21,7 +21,7 @@ def now_ms():
     return time.monotonic() * 1000
 
 
-# Lines BUCKL speaks by itself (not via the LLM), in the driver's language. The agent switches it with the
+# Lines Kopilot speaks by itself (not via the LLM), in the driver's language. The agent switches it with the
 # setDriverLanguage tool when the driver speaks Malay or English. Tool advice tables stay English.
 LINES = {
     'microsleep': {'en': 'You closed your eyes for {n} seconds. Are you OK? Say I am OK, or I will alert your '
@@ -76,7 +76,7 @@ class BucklService:
         self.summary: dict | None = None
         # Car Walkaround (pre-trip): tyres (photos), dashboard (Car Check), engine (sound + vibration)
         self.walkaround: dict | None = None
-        self.lang = 'en'                             # language of BUCKL's own spoken lines: en | ms
+        self.lang = 'en'                             # language of Kopilot's own spoken lines: en | ms
         self.tyre_classifier = wa.TyreClassifier()
         self.board_seen = {'screen': 0.0, 'button': 0.0, 'frame': 0.0, 'imu': 0.0}   # last ESP-Mosaico requests
         self._stop = threading.Event()

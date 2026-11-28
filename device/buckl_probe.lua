@@ -1,8 +1,8 @@
--- buckl_probe.lua : BUCKL's routes on the ESP-Mosaico running Mosaico Claw (tested on the board).
+-- buckl_probe.lua : Kopilot's routes on the ESP-Mosaico running Mosaico Claw (tested on the board).
 -- GET  /api/lua/buckl/shot   -> {"url": "/lua/buckl/shot.jpg"} (the JPEG is served as a static file)
 -- GET  /api/lua/buckl/imu    -> one raw IMU sample
 -- GET  /api/lua/buckl/button -> presses since boot (screen taps; GPIO 7 if Claw ever frees it)
--- POST /api/lua/buckl/screen -> BUCKL's screen JSON; forwarded to the screen job (buckl_screen.lua)
+-- POST /api/lua/buckl/screen -> Kopilot's screen JSON; forwarded to the screen job (buckl_screen.lua)
 -- GET  /api/lua/buckl/buzz?ms=N -> test the vibration motor
 -- Started on boot by a Claw router rule (run_script, async) on startup/boot_completed.
 local http   = require("http_server")
@@ -85,7 +85,7 @@ app:get("/imu", function(req)
 end)
 
 -- ---------------------------------------------------------------------------------------------
--- POST /api/lua/buckl/screen : the laptop pushes BUCKL's screen state (same JSON as
+-- POST /api/lua/buckl/screen : the laptop pushes Kopilot's screen state (same JSON as
 -- /buckl/device/screen; reference rendering at http://localhost:8000/buckl/board).
 -- Forwarded to the screen job (buckl_screen.lua), which draws it. Alarm: the motor buzzes on
 -- each push here (the countdown pushes once a second); the screen job flashes on its own timer.

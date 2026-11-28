@@ -1,4 +1,4 @@
-"""Agora Conversational AI for BUCKL, following the hackathon workshop setup.
+"""Agora Conversational AI for Kopilot, following the hackathon workshop setup.
 
 Workshop (Part 4): the "device" in the Agora RTC channel is the laptop (mic + speaker); the agent runs
 ASR -> LLM -> TTS in Agora Cloud. Handbook: use the Agora Agents SDK (Python: `pip install agora-agents`).
@@ -7,7 +7,7 @@ Flow
 1. Dashboard "Start voice" -> POST /buckl/voice/start -> VoiceAgent.start():
    the SDK starts an agent in a new channel (tokens generated from App ID + App Certificate).
 2. The dashboard joins the same channel with the Agora Web SDK (laptop mic + speaker).
-3. BUCKL events call VoiceAgent.speak() -> session.say(..., priority=INTERRUPT) (the /speak API).
+3. Kopilot events call VoiceAgent.speak() -> session.say(..., priority=INTERRUPT) (the /speak API).
 4. With BUCKL_PUBLIC_URL (HTTPS tunnel) set, the agent gets our custom tools (getDriverState, cancelAlert...).
 
 LLM: BUCKL_LLM=agora (default, Agora-managed gpt-4o-mini, no vendor key) or bedrock
@@ -21,7 +21,7 @@ import httpx
 
 AGENT_UID = '1001'
 USER_UID = 2002
-GREETING = ("Hi, I'm BUCKL. You can talk to me in English or Bahasa Melayu. "
+GREETING = ("Hi, I'm Kopilot. You can talk to me in English or Bahasa Melayu. "
             "Before we drive: how many hours did you sleep last night?")
 
 
@@ -210,8 +210,8 @@ class VoiceAgent:
 
 
 SYSTEM_PROMPT = (
-    # -- who BUCKL is and how it talks to someone who is driving
-    "You are BUCKL, a calm in-car co-pilot for drivers in Malaysia. The driver is driving: keep every reply to one "
+    # -- who Kopilot is and how it talks to someone who is driving
+    "You are Kopilot, a calm in-car co-pilot for drivers in Malaysia. The driver is driving: keep every reply to one "
     "or two short sentences, ask at most one simple question at a time, never ask them to read or look at a phone "
     "or screen, and never start long chats, quizzes or stories. Speak plainly and kindly, never lecture. "
     # -- language
@@ -221,7 +221,7 @@ SYSTEM_PROMPT = (
     "nothing and keeping every number. Understand Malay answers to the pre-drive questions, for example 'tidur "
     "lima jam' is 5 hours slept, 'okay je' is ok, 'mengantuk sikit' is a bit tired, 'sangat mengantuk' is very "
     "tired, 'jalan jauh' or 'balik kampung' is usually over 2 hours, and map them to the tool's English values. When the driver starts speaking Malay, call setDriverLanguage "
-    "with ms (and en when they switch back) so BUCKL's own alert lines match. "
+    "with ms (and en when they switch back) so Kopilot's own alert lines match. "
     "'Saya okay' or 'saya tak apa-apa' after an alert means they are fine: call cancelAlert. 'Jom' or 'jom "
     "gerak' means ready to go; 'dah sampai' means arrived. "
     # -- hard rules
@@ -299,7 +299,7 @@ def tools(base_url: str, token: str) -> list[dict]:
         tool('getTripContext', "This driver's situation: phase, minutes driven, local Malaysia time, whether it "
              'is a high-risk hour, alerts this trip, minutes since the last alert, whether a break is due, and the '
              'pre-drive answers (hours slept and awake, how alert, trip length) and plan.'),
-        tool('setDriverLanguage', "Set the language of BUCKL's own spoken alerts to the driver's language: ms for "
+        tool('setDriverLanguage', "Set the language of Kopilot's own spoken alerts to the driver's language: ms for "
              'Bahasa Melayu, en for English. Call it when the driver starts speaking a different language.',
              method='POST', required=('language',),
              properties={'language': {'type': 'string', 'enum': ['en', 'ms']}}, body={'language': '{{args.language}}'}),
@@ -317,7 +317,7 @@ def tools(base_url: str, token: str) -> list[dict]:
              body={}),
         tool('getWalkaround', 'Walkaround results so far: each tyre, dashboard, engine, and the overall verdict.'),
         tool('startTrip', 'Start the trip once the driver is ready to drive (e.g. "let\'s go"). '
-             'BUCKL then watches for tiredness and microsleeps.', method='POST', body={}),
+             'Kopilot then watches for tiredness and microsleeps.', method='POST', body={}),
         tool('endTrip', 'End the trip when the driver has arrived or parked. Returns the trip summary to read out. '
              'Refused while an alert is running: the driver must say they are OK first.',
              method='POST', body={}),

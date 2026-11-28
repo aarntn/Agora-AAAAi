@@ -2,7 +2,7 @@
 -- thread.start; owns the display. Claw's HTTP job blocks in serve_forever() and only runs when
 -- the laptop calls it, so anything time-based lives here, in a loop:
 --   * draws the latest screen JSON that buckl_probe.lua forwards on queue "buckl_scr"
---   * NO LINK (grey) when nothing arrives for 6 s: the driver must know BUCKL is blind
+--   * NO LINK (grey) when nothing arrives for 6 s: the driver must know Kopilot is blind
 --   * alarm flash on a 500 ms timer (not only when the laptop pushes)
 --   * touch: each new touch-down gives semaphore "buckl_tap"; /button counts them (sampled
 --     every ~50 ms here, so short taps are not missed)
@@ -69,7 +69,7 @@ local function wrap(text, size, max_w) -- greedy word wrap -> list of lines
   return lines
 end
 
-local NO_LINK = { title = "NO LINK", color = "#64748B", line = "BUCKL can't see you. Drive carefully.",
+local NO_LINK = { title = "NO LINK", color = "#64748B", line = "Kopilot can't see you. Drive carefully.",
                   hint = "Waiting for the laptop..." }
 
 -- s: screen JSON; dark: alarm flash phase; show_car: Car Check panel visible

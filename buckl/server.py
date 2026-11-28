@@ -1,10 +1,10 @@
-"""BUCKL device server: dashboard, device loop and Agora agent tools.
+"""Kopilot device server: dashboard, device loop and Agora agent tools.
 
     uvicorn buckl.server:app --port 8000      then open http://localhost:8000/buckl/
 
 Voice modes (BUCKL_VOICE):
   device  the ESP-Mosaico runs the Agora device firmware (workshop p.18) and is the voice device;
-          BUCKL speaks through that agent (list-agents + speak REST).
+          Kopilot speaks through that agent (list-agents + speak REST).
   laptop  the backend starts an agent with the Agora Agents SDK and the dashboard joins with the
           laptop mic/speaker (workshop p.17 diagram).
 Frames (BUCKL_FRAME_SOURCE): webcam (laptop camera), push (ESP-Mosaico firmware POSTs JPEGs to
@@ -26,7 +26,7 @@ from .device.service import BucklService  # noqa: E402
 
 
 def create_app(service=None):
-    app = FastAPI(title='BUCKL device server', docs_url='/docs')
+    app = FastAPI(title='Kopilot device server', docs_url='/docs')
     if service is None:
         board = Board()
         source = os.environ.get('BUCKL_FRAME_SOURCE', 'webcam')

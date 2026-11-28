@@ -1,6 +1,6 @@
 # Demo runbook
 
-For whoever films and presents. The driver only ever touches the ESP-Mosaico: its screen (tap) and BUCKL's
+For whoever films and presents. The driver only ever touches the ESP-Mosaico: its screen (tap) and Kopilot's
 voice. The laptop is the brain: keep it out of the shot, or in a corner, never as the UI.
 
 ## Pages on the laptop (localhost only)
@@ -30,12 +30,12 @@ voice. The laptop is the brain: keep it out of the shot, or in a corner, never a
 | # | Time | On camera (board in frame) | Says / does | Board screen |
 |---|---|---|---|---|
 | 1 | 0:00 | Title card + the stat | "Microsleep is linked to 1 in 5 crashes in Malaysia (MIROS)" | |
-| 2 | 0:08 | Board on the dash, driver sits | BUCKL: "Hi, I'm BUCKL. You can talk to me in English or Bahasa Melayu…" | blue PRE-DRIVE CHECK |
-| 3 | 0:15 | Driver answers in Malay: "Tidur lima jam… mengantuk sikit… balik kampung" | BUCKL reads the result in Malay | amber BREAK FIRST |
-| 4 | 0:30 | "Check my car." Board held at a tyre, tap; then near the engine bay (or a running car) | BUCKL: tyre result; "Listening… engine sounds normal" | CAR WALKAROUND → live spectrum bars → CAR CHECKED |
+| 2 | 0:08 | Board on the dash, driver sits | Kopilot: "Hi, I'm Kopilot. You can talk to me in English or Bahasa Melayu…" | blue PRE-DRIVE CHECK |
+| 3 | 0:15 | Driver answers in Malay: "Tidur lima jam… mengantuk sikit… balik kampung" | Kopilot reads the result in Malay | amber BREAK FIRST |
+| 4 | 0:30 | "Check my car." Board held at a tyre, tap; then near the engine bay (or a running car) | Kopilot: tyre result; "Listening… engine sounds normal" | CAR WALKAROUND → live spectrum bars → CAR CHECKED |
 | 5 | 0:50 | "Jom gerak." | "Let's go. I'll keep an eye on you." | green ALERT |
 | 6 | 0:58 | Driver closes eyes 2+ s | "You closed your eyes… Are you OK?" | red WAKE UP, **flashing + buzzing** |
-| 7 | 1:10 | Driver: "Saya okay" (or taps the screen) | BUCKL: OK, and suggests a break at the next R&R | back to green |
+| 7 | 1:10 | Driver: "Saya okay" (or taps the screen) | Kopilot: OK, and suggests a break at the next R&R | back to green |
 | 8 | 1:22 | Hold a warning-light card to the camera: "What's this light?" | Board reads the advice | CAR CHECK → result |
 | 9 | 1:37 | "Dah sampai." | Trip summary read aloud | purple TRIP DONE |
 | 10 | 1:45 | Architecture slide | Voice-over: Agora agent + 15 tools, board = screen/tap/buzz/mic/IMU, laptop = eyes; simulated: movement, SMS; engine sound check experimental | |
@@ -57,15 +57,15 @@ contact" (simulated, say so). **NO LINK:** stop the laptop server → board goes
 
 ## What we can honestly claim
 
-- The ESP-Mosaico runs Mosaico Claw with two Lua jobs: it is BUCKL's **screen, tap button, vibration, NO LINK
+- The ESP-Mosaico runs Mosaico Claw with two Lua jobs: it is Kopilot's **screen, tap button, vibration, NO LINK
   watchdog, motion sensor, microphone (spectrum) and camera**. Voice is an **Agora Conversational AI agent** on the
-  laptop's mic and speaker (Agents SDK); BUCKL makes it speak first on alerts and it calls 14 BUCKL tools over the
+  laptop's mic and speaker (Agents SDK); Kopilot makes it speak first on alerts and it calls 14 Kopilot tools over the
   tunnel. English + Bahasa Melayu via Agora's ARES recogniser.
 - **Eye tracking runs on the laptop webcam**: the board camera manages ~0.8 frames/s over a hotspot, below our
   5 fps gate. Say so.
 - **Engine sound check is experimental**: explainable rules on the board's spectrum and vibration, not a trained
   model, not yet calibrated on a running car. It names a *possible* cause and asks for a mechanic's check.
-- Tyre photos are real; they are judged only with a vision-model key, otherwise BUCKL says "photo taken".
+- Tyre photos are real; they are judged only with a vision-model key, otherwise Kopilot says "photo taken".
 - On-device Agora voice (Agent Studio firmware) is **future work**: we backed up the factory flash, set up
   ESP-IDF and built the firmware for the S31; porting the Agent Studio flow didn't fit before the freeze.
 - "Moving" starts with the trip (no vehicle speed); harsh braking is the board's real IMU moved by hand;

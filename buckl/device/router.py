@@ -1,4 +1,4 @@
-"""HTTP routes for the BUCKL device build.
+"""HTTP routes for the Kopilot device build.
 
 /buckl/                 dashboard page (status, local alarm sound, demo toggles)
 /buckl/state            JSON state for the page
@@ -126,7 +126,7 @@ def local_only(request: Request):
 
 
 def build_router(service) -> APIRouter:
-    router = APIRouter(prefix='/buckl', tags=['BUCKL device'])
+    router = APIRouter(prefix='/buckl', tags=['Kopilot device'])
     local = APIRouter(dependencies=[Depends(local_only)])
     token = os.environ.get('BUCKL_TOOL_TOKEN') or secrets.token_urlsafe(18)
     if not os.environ.get('BUCKL_TOOL_TOKEN'):
@@ -238,7 +238,7 @@ def build_router(service) -> APIRouter:
         """Find the agent the ESP-Mosaico Agora firmware is talking to and say a test line through it."""
         link = service.speaker.device
         agent_id = link.find(force=True)
-        spoke = link.speak('BUCKL is connected.') if agent_id else False
+        spoke = link.speak('Kopilot is connected.') if agent_id else False
         return {'agent_id': agent_id, 'spoke': spoke, 'error': link.last_error}
 
     @local.post('/voice/stop')

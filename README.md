@@ -1,11 +1,11 @@
-# BUCKL · Eyes on you. Eyes on your car.
+# Kopilot · Eyes on you. Eyes on your car.
 
 **Physical AI Hackathon Malaysia 2026** · Agora × Espressif · Track: **Social Impact** (road safety)
 
 Microsleep is linked to about **1 in 5 road crashes in Malaysia** (MIROS, Feb 2026). Most cars on Malaysian
 roads have no driver monitoring, and many drivers don't know what a dashboard warning light means.
 
-BUCKL turns the **ESP-Mosaico** into a talking dashboard co-pilot. It watches the driver for microsleeps,
+Kopilot turns the **ESP-Mosaico** into a talking dashboard co-pilot. It watches the driver for microsleeps,
 checks the car before the trip (tyres, dashboard, engine sound and vibration), and an **Agora
 Conversational AI** agent talks the driver through everything, in **English or Bahasa Melayu**.
 
@@ -21,19 +21,19 @@ Conversational AI** agent talks the driver through everything, in **English or B
 | **Answer an alert** | Say "I'm OK" / "saya okay", or **tap the board's screen** | Taps on the board (3/3 counted) |
 | **Knows this trip** | `getTripContext` tool: minutes driven, Malaysia time and high-risk hour, alerts this trip, break due, pre-drive answers → "You've driven 90 minutes on 5 hours of sleep…" | Unit-tested; live through the tunnel |
 | **Drowsy-driving and Malaysia knowledge** | Prompt: short replies while driving, nap + coffee, 2–6 am risk, R&R not the emergency lane, balik kampung, Ramadan, 999 | In the prompt; to hear in a test drive |
-| **English + Bahasa Melayu** | Agora ARES speech recognition with `en-US` + `ms-MY` turn detection; replies in the driver's language; tool advice translated faithfully; BUCKL's own alert lines and the board screen switch to Malay (`setDriverLanguage`) | Starts on Agora; speech quality to verify |
+| **English + Bahasa Melayu** | Agora ARES speech recognition with `en-US` + `ms-MY` turn detection; replies in the driver's language; tool advice translated faithfully; Kopilot's own alert lines and the board screen switch to Malay (`setDriverLanguage`) | Starts on Agora; speech quality to verify |
 | **Car Check** | Hold a warning light to the camera → offline matcher picks 1 of 6 symbols or "try again" → **our** advice table sets urgency (Monitor / Book service soon / Stop) | Unit-tested; matcher ready |
-| **Car Walkaround** *(new)* | Before a trip, BUCKL guides the driver around the car: 4 tyre photos (board camera), dashboard, then **engine sound + vibration** from the board's mic and IMU with live spectrum bars on its screen → one verdict | On the board through the tunnel; **sound check experimental** |
-| **NO LINK** | If the laptop goes quiet for 6 s, the board turns grey, says "BUCKL can't see you" and buzzes once | On the board |
+| **Car Walkaround** *(new)* | Before a trip, Kopilot guides the driver around the car: 4 tyre photos (board camera), dashboard, then **engine sound + vibration** from the board's mic and IMU with live spectrum bars on its screen → one verdict | On the board through the tunnel; **sound check experimental** |
+| **NO LINK** | If the laptop goes quiet for 6 s, the board turns grey, says "Kopilot can't see you" and buzzes once | On the board |
 | **Trip summary** | "We've arrived" → minutes, alerts, verdict on the board and read aloud | Unit-tested |
 
 **Safety by design.** The alarm never waits for the cloud. Classifiers only pick a label from a fixed list;
-urgency and advice come from our own tables, never generated text. BUCKL says "possible" and "may", never
+urgency and advice come from our own tables, never generated text. Kopilot says "possible" and "may", never
 diagnoses. An alert can't be silenced by ending the trip.
 
 ## Why it's new
 
-| Exists today | Gap BUCKL fills |
+| Exists today | Gap Kopilot fills |
 |---|---|
 | Fleet driver monitoring (Seeing Machines, Nauto, Samsara): camera alerts, for truck fleets | For ordinary drivers, low cost, and it **talks with** the driver instead of beeping |
 | Engine-sound apps (Škoda Sound Analyser: ~10 patterns, Škoda only; EngineEar AI) | In the car, combined with **vibration** (research shows fusing both helps) and the trip |
@@ -57,7 +57,7 @@ One device that watches the driver, checks the car and explains both by voice, i
 ```
 
 **Agora at the centre.** The backend starts an Agora Conversational AI agent with the Agents SDK; the laptop
-joins the RTC channel as the voice device. BUCKL makes the agent speak first on safety events
+joins the RTC channel as the voice device. Kopilot makes the agent speak first on safety events
 (`session.say`, priority INTERRUPT), and the agent calls **15 custom tools** over the tunnel: pre-drive
 scoring, start/end trip, driver state, trip context, cancel alert, Car Check, and the five walkaround steps.
 English-only mode uses Deepgram nova-3; English + Malay uses Agora's own ARES recogniser. TTS: MiniMax.
@@ -83,7 +83,7 @@ LLM: Agora-managed gpt-4o-mini.
 | `GET /shot` | saves a JPEG and returns its URL (`/lua/buckl/shot.jpg`; Claw's Lua replies can't carry binary) |
 | `GET /imu` | raw accelerometer/gyro |
 | `GET /button` | screen taps since boot (Claw owns the AI Button's GPIO 7) |
-| `POST /screen` | BUCKL's screen state → the screen job; buzzes during an alarm |
+| `POST /screen` | Kopilot's screen state → the screen job; buzzes during an alarm |
 | `GET /listen?ms=4000` | mic spectrum (32 bands) + IMU for the walkaround; live bars on screen |
 | `GET /buzz?ms=500` | test the vibration motor |
 
@@ -134,7 +134,7 @@ Open `http://localhost:8000/buckl/preflight` (all green = ready), then `/buckl/`
 | `buckl/device/agora.py` | Agora agent (Agents SDK), prompt, 15 tool declarations, languages |
 | `buckl/device/router.py`, `screen.py` | HTTP routes, tools, board screen content |
 | `buckl/device/eyes.py`, `motion.py`, `carcheck.py`, `sensors.py` | Eye engine, motion, Car Check, board/webcam clients |
-| `buckl/core/` | Pre-drive readiness model (from the BUCKL phone app) |
+| `buckl/core/` | Pre-drive readiness model (from the Kopilot phone app) |
 | `tests/test_device.py` | 24 tests |
 
 More: [`docs/BUCKL_MOSAICO_ARCHITECTURE.md`](docs/BUCKL_MOSAICO_ARCHITECTURE.md) ·
@@ -150,6 +150,6 @@ More: [`docs/BUCKL_MOSAICO_ARCHITECTURE.md`](docs/BUCKL_MOSAICO_ARCHITECTURE.md)
 
 ## Prior work
 
-BUCKL started at the Dormathon hackathon (24 h, 4 people) as a phone app; the pre-drive readiness model and
+Kopilot (formerly BUCKL) started at the Dormathon hackathon (24 h, 4 people) as a phone app; the pre-drive readiness model and
 eye-engine thresholds come from it. The ESP-Mosaico build, Car Check, Car Walkaround, Agora voice and tools,
 and Bahasa Melayu support are new for this event.

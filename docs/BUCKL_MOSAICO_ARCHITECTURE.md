@@ -1,4 +1,4 @@
-# BUCKL: System Architecture
+# Kopilot: System Architecture
 
 *Eyes on you. Eyes on your car.* Physical AI Hackathon Malaysia 2026 · Track: **Social Impact**
 
@@ -56,7 +56,7 @@ flowchart LR
 | Component | Runs on | What it does | Status |
 |---|---|---|---|
 | `buckl_probe.lua` | Board (Claw, auto-started by a router rule on boot) | `/shot` (JPEG saved and served as a static file: Claw's Lua replies cut binary at the first 0x00), `/imu`, `/button` (screen taps), `/screen`, `/listen` (32-band mic spectrum + IMU, 4 s), `/buzz` | On the board |
-| `buckl_screen.lua` | Board (second Lua job, owns the display) | Draws BUCKL's state; alarm flash on a 500 ms timer; NO LINK after 6 s without updates; taps sampled every ~50 ms | On the board |
+| `buckl_screen.lua` | Board (second Lua job, owns the display) | Draws Kopilot's state; alarm flash on a 500 ms timer; NO LINK after 6 s without updates; taps sampled every ~50 ms | On the board |
 | Vibration | Board, Claw `system_control` capability | 600 ms per alarm push (pulses once a second); one short buzz on NO LINK; Claw's timer switches it off | On the board (felt) |
 | EyeEngine | Laptop webcam (~28 fps) | MediaPipe blendshapes → alert / tired / microsleep / face lost | Unit-tested; board camera too slow (0.8 fps over hotspot) |
 | Journey + alarm | Laptop | Pre-drive → ready → driving → summary; local alarm and 10 s countdown independent of Agora | Unit-tested |
@@ -114,7 +114,7 @@ Bedrock LLM block (shape only; **unverified**: copy the exact fields from the Ag
   "url": "https://bedrock-runtime.ap-southeast-1.amazonaws.com/model/<MODEL_OR_INFERENCE_PROFILE_ID>/converse-stream",
   "style": "bedrock",
   "system_messages": [
-    {"role": "system", "content": "You are BUCKL, a calm co-pilot. Be brief. Never diagnose. Use 'may' and 'possible'. Advice text comes from tool results only."}
+    {"role": "system", "content": "You are Kopilot, a calm co-pilot. Be brief. Never diagnose. Use 'may' and 'possible'. Advice text comes from tool results only."}
   ]
 }
 ```
@@ -138,7 +138,7 @@ Region: **ap-southeast-1 (Singapore)**, the nearest Region with in-Region Claude
 ```mermaid
 flowchart LR
   subgraph VEH["Vehicle"]
-    DV["BUCKL device<br/>on-device eye + motion model<br/>local alarm"]
+    DV["Kopilot device<br/>on-device eye + motion model<br/>local alarm"]
   end
   subgraph AWSP["AWS"]
     IOT["AWS IoT Core<br/>MQTT, per-device certificates"]
@@ -234,7 +234,7 @@ What changes from today:
 
 - Eye detection runs on the laptop because the board's on-device examples cover face and object detection, not eye closure.
 - Malay speech recognition is not verified today; the demo is in English.
-- BUCKL is a driver aid, not a fitness-to-drive certification and not a vehicle diagnostic tool.
+- Kopilot is a driver aid, not a fitness-to-drive certification and not a vehicle diagnostic tool.
 
 ## 10. Code map
 
