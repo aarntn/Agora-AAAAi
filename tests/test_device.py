@@ -366,12 +366,15 @@ def test_plan_c_board_on_claw_button_and_screen_push():
     assert reply['drawn'] is False
 
 
-def test_board_button_counter_resets_and_jumps_are_ignored():
+def test_board_button_counter_anomalies_count_as_one_press_and_summary_survives_event_ring():
     service, _ = make_service()
     service.on_button(5)                       # baseline
-    service.on_button(50)                      # implausible jump: ignored
-    assert service.phase == 'predrive'
-    service.on_button(2)                       # board rebooted: re-baseline only
-    assert service.phase == 'predrive'
-    service.on_button(3)                       # one real press
-    assert service.phase == 'driving'
+    service.on_button(9)                       # jump: one press, visible note
+    assert service.phase == 'driving' and 'jumped by 4' in service.errors['button']
+    service.on_button(1)                       # board rebooted with one press: one press (Car Check)
+    assert 'reset' in service.errors['button'] and service.phase == 'driving'
+    service.on_button(1)                       # no change: nothing happens
+    for _ in range(80):                        # flood the 50-event ring during the trip
+        service._event('tired')
+    summary = service.end_trip()['summary']
+    assert summary['tired'] == 80 and summary['alerts'] == 80

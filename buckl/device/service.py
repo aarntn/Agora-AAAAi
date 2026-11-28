@@ -45,7 +45,7 @@ class BucklService:
         self.phase = 'predrive'
         self.predrive: dict | None = None
         self.trip_started: float | None = None
-        self.trip_events_from = 0
+        self.trip_counts: dict[str, int] = {}     # per-trip event counts (not limited by the 50-event ring)
         self.summary: dict | None = None
         self.board_seen = {'screen': 0.0, 'button': 0.0, 'frame': 0.0, 'imu': 0.0}   # last ESP-Mosaico requests
         self._stop = threading.Event()
@@ -55,6 +55,8 @@ class BucklService:
     def _event(self, kind, **extra):
         event = {'kind': kind, 'at': datetime.now(timezone.utc).isoformat(), **extra}
         self.events = (self.events + [event])[-50:]
+        if getattr(self, 'phase', None) == 'driving':
+            self.trip_counts[kind] = self.trip_counts.get(kind, 0) + 1
         self.announce(f'[BUCKL] {kind} {extra or ""}')
         return event
 
@@ -112,7 +114,7 @@ class BucklService:
         if self.phase == 'driving':
             return {'phase': 'driving', 'started': False}
         self.phase, self.moving, self.summary = 'driving', True, None
-        self.trip_started, self.trip_events_from = time.time(), len(self.events)
+        self.trip_started, self.trip_counts = time.time(), {}
         with self.lock:
             self.eyes.set_moving(True)
         self._event('trip_started', predrive=(self.predrive or {}).get('level', 'skipped'))
@@ -129,9 +131,9 @@ class BucklService:
         self.moving = False
         with self.lock:
             self.eyes.set_moving(False)
-        trip = [e['kind'] for e in self.events[self.trip_events_from:]]
+
         minutes = max(0, round((time.time() - (self.trip_started or time.time())) / 60))
-        counts = {k: trip.count(k) for k in ('tired', 'microsleep', 'emergency_sms_simulated', 'harsh_brake', 'car_check')}
+        counts = {k: self.trip_counts.get(k, 0) for k in ('tired', 'microsleep', 'emergency_sms_simulated', 'harsh_brake', 'car_check')}
         alerts = counts['tired'] + counts['microsleep']
         verdict = ('Safe trip. No fatigue alerts.' if not alerts else
                    'Rest before your next drive.' if counts['microsleep'] else 'You showed signs of tiredness. Rest before driving again.')
@@ -181,16 +183,22 @@ class BucklService:
                 self._event('mode', mode='driver_watch')
 
     def on_button(self, presses):
+        """Polled AI-button counter from the board. Any new press counts as exactly ONE press:
+        a counter reset (board reboot) with presses > 0, or a jump of several (presses during a network gap,
+        or a glitch), never replays as several actions. Anomalies are shown in errors['button'], not dropped."""
         if self._button_seen is None:
             self._button_seen = presses
-        elif presses < self._button_seen or presses - self._button_seen > 2:
-            # board rebooted (counter reset) or an implausible jump: re-baseline, don't act on it
-            self._button_seen = presses
-            self._event('button_counter_ignored', presses=presses)
-        elif presses > self._button_seen:
-            self._button_seen = presses
-            self.board_seen['button'] = time.time()
-            self.press_button()          # same meaning as on the firmware route: follows the journey stage
+            return
+        reset = presses < self._button_seen
+        new = presses if reset else presses - self._button_seen
+        self._button_seen = presses
+        if new <= 0:
+            return
+        self.board_seen['button'] = time.time()
+        if reset or new > 1:
+            self.errors['button'] = (f'button counter {"reset" if reset else f"jumped by {new}"}; '
+                                     'treated as one press')
+        self.press_button()          # same meaning as on the firmware route: follows the journey stage
 
     # ---- car check --------------------------------------------------------------------------
     def run_car_check(self):
