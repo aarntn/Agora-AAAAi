@@ -3,11 +3,12 @@
 **Physical AI Hackathon Malaysia 2026** · Agora × Espressif · Track: **Social Impact** (road safety)
 
 BUCKL turns the ESP-Mosaico into a dashboard co-pilot. Mounted facing the driver it watches for
-drowsiness and microsleeps and feels harsh braking. Flip the camera or press the AI Button and it reads a
-dashboard warning light. An **Agora Conversational AI** voice agent talks the driver through every event.
+drowsiness and microsleeps and feels harsh braking. Press the AI Button and it reads a dashboard warning
+light. An **Agora Conversational AI** voice agent talks the driver through every event, from a spoken pre-drive
+check to a trip summary.
 
-> Status: documents and board script first. Nothing has been shown working on the board yet.
-> Code ready = written and unit-tested off-board. Built today = shown in the demo video.
+> Status: laptop backend, journey, Agora voice + tools and Car Check are working and tested (17 tests); the
+> board side (Claw + `buckl_probe.lua`) is tested against a simulated board. Built today = shown in the video.
 
 ## Start here
 
@@ -19,7 +20,7 @@ dashboard warning light. An **Agora Conversational AI** voice agent talks the dr
 | [`device/README.md`](device/README.md) | Run book: board → laptop → Agora voice → Car Check |
 | [`docs/SUBMISSION.md`](docs/SUBMISSION.md) | Submission form text, presentation outline |
 | [`docs/DEMO_RUNBOOK.md`](docs/DEMO_RUNBOOK.md) | Filming: preflight, shot list, fallbacks, what we can claim |
-| [`docs/DEVICE_HANDOVER.md`](docs/DEVICE_HANDOVER.md) | **Start here today:** the ESP-Mosaico is the UI (screen, AI button, voice, camera); firmware tasks + laptop run book |
+| [`docs/DEVICE_HANDOVER.md`](docs/DEVICE_HANDOVER.md) | **Start here today:** plan C+ (board on Claw = camera, IMU, button, screen); steps for the board and the laptop |
 | [`docs/AGORA_DEVICE_INTEGRATION_PLAN.md`](docs/AGORA_DEVICE_INTEGRATION_PLAN.md) | Agora voice on the device (workshop Part 4): options, integration, what to do meanwhile |
 
 ## Board (ESP-Mosaico + Mosaico Claw, IDEA code 100000)
@@ -31,6 +32,7 @@ dashboard warning light. An **Agora Conversational AI** voice agent talks the dr
 | `/api/lua/buckl/shot` | one camera JPEG |
 | `/api/lua/buckl/imu` | raw accelerometer/gyro |
 | `/api/lua/buckl/button` | AI Button click count |
+| `POST /api/lua/buckl/screen` | the laptop pushes BUCKL's screen state; drawn on the 480×480 display |
 
 `python device/buckl_fps.py http://BOARD_IP` measures frame rate and saves `shot.jpg`.
 
@@ -39,19 +41,19 @@ dashboard warning light. An **Agora Conversational AI** voice agent talks the dr
 ```bash
 pip install -r requirements.txt
 cp .env.example .env          # fill in
-uvicorn buckl.server:app --port 8000
-# open http://localhost:8000/buckl/
+python -m uvicorn buckl.server:app --host 0.0.0.0 --port 8000
+# open http://localhost:8000/buckl/preflight, then /buckl/ (debug view) and /buckl/board (screen preview)
 python -m pytest tests -q
 ```
 
-**One kit, voice on the board (current setup, workshop deck p.18).** The ESP-Mosaico runs the Agora device
-firmware and is the driver's voice device, connected to our Agent Studio bot. The laptop watches the driver
-with its webcam (MediaPipe + EyeEngine), runs the alarm and countdown, and makes the board's agent speak
-first (`BUCKL_VOICE=device`: list running agents → `speak`). The agent calls BUCKL's tools over an HTTPS tunnel.
-See [`docs/AGORA_DEVICE_INTEGRATION_PLAN.md`](docs/AGORA_DEVICE_INTEGRATION_PLAN.md).
+**Current setup (plan C+).** The ESP-Mosaico runs Mosaico Claw with `device/buckl_probe.lua`: the laptop reads
+its camera, IMU and AI Button and pushes BUCKL's screen to it (`BUCKL_FRAME_SOURCE=board`, `BUCKL_BOARD_URL`).
+Voice is an Agora Conversational AI agent started with the Agents SDK, using the laptop mic and speaker
+(`BUCKL_VOICE=laptop`); BUCKL makes it speak first and it calls BUCKL's tools over an HTTPS tunnel. Car Check
+runs offline (OpenCV matcher, no key); a vision model is optional. Without the board: `BUCKL_FRAME_SOURCE=webcam`.
 
-Fallback: `BUCKL_VOICE=laptop` starts an agent with the Agora Agents SDK and the dashboard uses the laptop
-mic/speaker; `BUCKL_FRAME_SOURCE=board` reads the camera/IMU from Mosaico Claw instead.
+Next (built, not in the demo): Agora voice on the board itself with the Agent Studio device firmware
+(`BUCKL_VOICE=device`, `/buckl/device/*` endpoints). See [`docs/AGORA_DEVICE_INTEGRATION_PLAN.md`](docs/AGORA_DEVICE_INTEGRATION_PLAN.md).
 
 | Path | What |
 |---|---|
