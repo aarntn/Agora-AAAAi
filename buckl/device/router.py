@@ -206,6 +206,36 @@ def build_router(service) -> APIRouter:
             raise HTTPException(422, f'Bad answers: {error}') from error
         return service.set_predrive(predrive_score(data), answers={k: getattr(data, k) for k in ('slept', 'awake', 'alert_self', 'trip_length')})
 
+    @local.post('/walkaround/{action}')
+    def walkaround(action: str):
+        if action not in ('start', 'next'):
+            raise HTTPException(404, 'Unknown walkaround action')
+        if service.phase == 'driving':
+            raise HTTPException(409, 'Park and end the drive before starting a walkaround.')
+        report = service.walkaround_report()
+        if action == 'start':
+            if report.get('started') and report['step'] != 'done':
+                raise HTTPException(409, 'A walkaround is already in progress.')
+            return service.start_walkaround()
+        step = report.get('step')
+        if step == 'tyres':
+            result = service.check_tyre('')
+        elif step == 'dashboard':
+            result = service.check_dashboard()
+        elif step == 'engine':
+            result = service.listen_engine()
+        else:
+            raise HTTPException(409, 'Start a walkaround first.')
+        if result.get('label') == 'error':
+            raise HTTPException(503, result['advice'])
+        return result
+
+    @local.post('/language/{language}')
+    def alert_language(language: str):
+        if language not in ('en', 'ms'):
+            raise HTTPException(404, 'Unsupported alert language')
+        return service.set_language(language)
+
     @local.post('/car-check')
     def car_check():
         return service.run_car_check()

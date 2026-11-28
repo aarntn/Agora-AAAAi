@@ -557,3 +557,28 @@ def test_board_screen_follows_the_drivers_language():
     s = screen_for(service.state())
     assert s['title'] == 'BANGUN' and s['line'].startswith('Cakap "saya okay"') and s['hint'] == 'Sentuh: saya okay'
     assert all(ch.isascii() for key in ('title', 'line', 'hint') for ch in s[key])   # board font is ASCII only
+
+def test_local_walkaround_and_alert_language(monkeypatch):
+    monkeypatch.setenv('BUCKL_NO_AUTOSTART', '1')
+    from buckl.server import create_app
+    monkeypatch.delenv('ANTHROPIC_API_KEY', raising=False)
+    service, _ = make_service()
+    service.board.listen = lambda ms=4000: _listen_data(peak=3200)
+    client = TestClient(create_app(service))
+    assert client.post('/buckl/walkaround/start', headers={'Origin': 'https://example.com'}).status_code == 403
+    assert client.post('/buckl/walkaround/next').status_code == 409
+    assert client.post('/buckl/walkaround/start').json()['started']
+    for _ in range(4):
+        assert client.post('/buckl/walkaround/next').status_code == 200
+    state = client.get('/buckl/state').json()
+    assert state['walkaround']['summary']['done']['tyres'] == 4
+    assert state['walkaround']['step'] == 'dashboard'
+    assert client.post('/buckl/walkaround/next').json()['label'] == 'temperature'
+    assert client.get('/buckl/state').json()['walkaround']['step'] == 'engine'
+    assert client.post('/buckl/walkaround/next').json()['experimental'] is True
+    assert client.get('/buckl/state').json()['walkaround']['step'] == 'done'
+    assert client.post('/buckl/language/ms').json() == {'language': 'ms'}
+    assert client.post('/buckl/language/fr').status_code == 404
+    client.post('/buckl/trip/start')
+    assert client.post('/buckl/walkaround/start').status_code == 409
+    assert client.post('/buckl/walkaround/next').status_code == 409

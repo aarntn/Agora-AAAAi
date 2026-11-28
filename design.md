@@ -45,3 +45,7 @@ The Car tab opens a live camera with a framing guide. Scan warning light shows p
 ## Motion and feedback
 
 Drive Watch plots the last 12 seconds of measured eye closure. Missing face samples leave gaps. The wake-up alert takes over immediately and puts keyboard focus on the acknowledgment button. Screen changes use a short entrance, and the scanner line moves only while a scan is running. Reduced-motion users get immediate transitions and a stationary scanner line. Start, end, and readiness actions guard against duplicate submissions and surface failures. This follows the visibility-of-system-status heuristic. [Nielsen Norman Group](https://www.nngroup.com/articles/visibility-system-status/)
+
+## Walkaround and alert language
+
+Car includes a parked walkaround for four tyres, a dashboard warning light, and the board's engine-sound check. The panel shares progress and findings with the board and voice agent. Setup offers English and Bahasa Melayu for board and spoken alerts. The browser interface is in English.

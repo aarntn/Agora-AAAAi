@@ -265,6 +265,15 @@
   @media (prefers-reduced-motion: reduce) {
     #carScan[aria-busy=true] .scan-guide::after { animation: none; top: 50% }
   }
+  .walkaround { margin: 0 0 20px }
+  .walkaround summary { font-weight: 700; color: var(--text) }
+  #walkProgress { display: block; padding-left: 14px; font-size: 13px; font-weight: 500; color: var(--muted) }
+  #walkFindings { margin-top: 8px }
+  .walk-finding { padding: 8px 0; border-top: 1px solid var(--line) }
+  .walk-finding strong, .walk-finding span { display: block }
+  .walk-finding span { font-size: 13px; color: var(--muted) }
+  .language-options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; padding: 10px }
+  .language-options .picker-option { justify-content: center; text-align: center }
 </style></head>
 <body><div class="wrap">
 <header class="app-header">
@@ -331,6 +340,13 @@
       <button class="btn full session-end" id="endDrive">End drive</button>
     </section>
     <section class="view" id="carView" hidden>
+      <details class="surface walkaround">
+        <summary>Pre-drive walkaround <span id="walkProgress">Tyres, dashboard, engine</span></summary>
+        <p class="note" id="walkInstruction">Park safely before you start.</p>
+        <div id="walkFindings" hidden></div>
+        <p class="note" id="walkStatus" role="status"></p>
+        <button class="btn secondary full" id="walkAction">Start walkaround</button>
+      </details>
       <section id="carScan" aria-labelledby="scanHeading">
         <h2 id="scanHeading">Scan a warning light</h2>
         <p class="intro">Park safely, then center the warning symbol in the camera.</p>
@@ -379,6 +395,13 @@
             <p class="note">Requires Agora firmware on the ESP-Mosaico.</p>
             <div class="actions"><button class="btn" id="device">Link board voice</button></div>
           </details>
+        </div>
+      </section>
+      <section class="setup-group" aria-labelledby="languageHeading">
+        <h3 id="languageHeading">Board and spoken alerts</h3>
+        <div class="setup-card language-options" role="group" aria-labelledby="languageHeading">
+          <button class="picker-option" id="languageEn" type="button" aria-pressed="true">English</button>
+          <button class="picker-option" id="languageMs" type="button" aria-pressed="false">Bahasa Melayu</button>
         </div>
       </section>
       <section class="setup-group" aria-labelledby="toolsHeading">
@@ -622,6 +645,67 @@ function alarm(on){
     osc._t=setInterval(()=>{osc.frequency.value=osc.frequency.value===880?1320:880;},500);}
   if(!on&&osc){clearInterval(osc._t);osc.stop();osc=null;}
 }
+let walkAction='start', walkPending=false, walkMarkup='', languagePending=false;
+const wheelNames={front_left:'Front left',front_right:'Front right',rear_left:'Rear left',rear_right:'Rear right'};
+function renderWalkaround(state){
+  const report=state.walkaround;
+  const step=report?.step;
+  const done=report?.summary?.done;
+  walkAction=report?.started&&step!=='done'?'next':'start';
+  const wheel=Object.keys(wheelNames).find(key=>!report?.tyres?.[key]);
+  const instructions={
+    tyres:'Position the camera near the '+(wheelNames[wheel]||'next').toLowerCase()+' tyre.',
+    dashboard:'Center the warning symbol in the camera, then scan it.',
+    engine:'With the car parked outdoors, hold the board near the engine for a sound check.',
+    done:report?.summary?.verdict||'Walkaround complete.'
+  };
+  const labels={tyres:'Check '+(wheelNames[wheel]||'next').toLowerCase()+' tyre',dashboard:'Scan dashboard',engine:'Listen to engine',done:'Start another walkaround'};
+  $('walkProgress').textContent=done?`${done.tyres}/4 tyres ? Dashboard ${done.dashboard?'done':'pending'} ? Engine ${done.engine?'done':'pending'}`:'Tyres, dashboard, engine';
+  $('walkInstruction').textContent=state.phase==='driving'?'Park and end the drive to run a walkaround.':instructions[step]||'Park safely before you start.';
+  $('walkAction').disabled=walkPending||state.phase==='driving';
+  if(!walkPending)$('walkAction').textContent=labels[step]||'Start walkaround';
+  const findings=[
+    ...Object.entries(report?.tyres||{}).map(([key,finding])=>[wheelNames[key]||'Tyre',finding]),
+    ['Dashboard',report?.dashboard],['Engine',report?.engine]
+  ];
+  const markup=findings.filter(([,finding])=>finding).map(([label,finding])=>
+    `<div class="walk-finding"><strong>${esc(label)} ? ${esc(finding.title)}</strong><span>${esc(finding.advice)}</span></div>`
+  ).join('');
+  if(markup!==walkMarkup){
+    walkMarkup=markup;
+    $('walkFindings').innerHTML=markup;
+    $('walkFindings').hidden=!markup;
+  }
+}
+$('walkAction').onclick=async()=>{
+  if(walkPending)return;
+  walkPending=true;
+  $('walkAction').disabled=true;
+  $('walkAction').textContent='Working...';
+  $('walkStatus').textContent='';
+  try{
+    const response=await fetch('/buckl/walkaround/'+walkAction,{method:'POST'});
+    const result=await response.json();
+    if(!response.ok)throw new Error(result.detail||'Could not complete the check.');
+    $('walkStatus').textContent=result.label==='unreadable'?result.advice:'';
+  }catch(error){
+    $('walkStatus').textContent=error.message||'Could not complete the check. Try again.';
+  }finally{
+    walkPending=false;
+    await tick();
+  }
+};
+for(const [id,language] of [['languageEn','en'],['languageMs','ms']]){
+  $(id).onclick=async()=>{
+    if(languagePending||$(id).getAttribute('aria-pressed')==='true')return;
+    languagePending=true;
+    try{
+      await submitAction($(id),'language/'+language,null,'Could not change the alert language.');
+    }finally{
+      languagePending=false;
+    }
+  };
+}
 const traceWindow=12000, eyeSamples=[];
 function updateEyeTrace(state){
   if(state.phase!=='driving'){
@@ -687,6 +771,9 @@ async function tick(){
     }
     renderTrip(s);
     updateEyeTrace(s);
+    renderWalkaround(s);
+    $('languageEn').setAttribute('aria-pressed',String(s.lang!=='ms'));
+    $('languageMs').setAttribute('aria-pressed',String(s.lang==='ms'));
     $('homeStatus').textContent=s.board?.online?'Board connected':s.face_visible?'Camera ready':'Check camera and board';
     $('driveTracking').textContent=s.face_visible?'Eyes tracked':'Eyes not tracked';
     $('driveSound').textContent=ctx?.state==='running'?'Alarm sound on':'Alarm sound off';
