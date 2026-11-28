@@ -48,6 +48,16 @@ class Board:
         data = self._get('/button').json()
         return int(data['presses']) if data.get('ok') else None
 
+    def listen(self, ms: int = 4000) -> dict:
+        """Car Walkaround: the board's microphone spectrum + IMU for `ms` (Lua route /listen)."""
+        response = self.http.get(f'{self.base}/api/lua/buckl/listen', params={'ms': int(ms)},
+                                 timeout=ms / 1000 + 10)
+        response.raise_for_status()
+        data = response.json()
+        if not data.get('ok'):
+            raise RuntimeError(data.get('error') or 'listen failed')
+        return data
+
     def show(self, screen: dict) -> dict:
         """Push the screen JSON to the board (Lua route POST /screen draws it). Returns the board's reply."""
         # Only what the LCD draws: no metrics, no pre-drive reasons, over the plain-HTTP LAN link.

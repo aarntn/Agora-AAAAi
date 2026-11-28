@@ -12,6 +12,7 @@ from .agora import VoiceAgent
 from .carcheck import finding_for, make_classifier
 from .eyes import EyeConfig, EyeEngine, Signal
 from .motion import MotionTracker
+from . import walkaround as wa
 
 COUNTDOWN_S = 10
 
@@ -47,6 +48,9 @@ class BucklService:
         self.trip_started: float | None = None
         self.trip_counts: dict[str, int] = {}     # per-trip event counts (not limited by the 50-event ring)
         self.summary: dict | None = None
+        # Car Walkaround (pre-trip): tyres (photos), dashboard (Car Check), engine (sound + vibration)
+        self.walkaround: dict | None = None
+        self.tyre_classifier = wa.TyreClassifier()
         self.board_seen = {'screen': 0.0, 'button': 0.0, 'frame': 0.0, 'imu': 0.0}   # last ESP-Mosaico requests
         self._stop = threading.Event()
         self._threads: list[threading.Thread] = []
@@ -148,6 +152,17 @@ class BucklService:
     def press_button(self):
         """The ESP-Mosaico AI button (short press). Its meaning follows the journey stage."""
         s = self.state()
+        walk = self.walkaround
+        if walk and walk['step'] != 'done' and s['phase'] in ('predrive', 'ready', 'summary'):
+            step = walk['step']                     # a tap runs the current walkaround step
+            if step == 'tyres':
+                target = lambda: self._say_finding(self.check_tyre(''))
+            elif step == 'dashboard':
+                target = self.check_dashboard       # Car Check speaks its own result
+            else:
+                target = lambda: self._say_finding(self.listen_engine())
+            threading.Thread(target=target, daemon=True).start()
+            return {'action': f'walkaround_{step}'}
         if s['phase'] in ('predrive', 'ready'):
             self.say("Let's go. I'll keep an eye on you.")
             return {'action': 'start_trip'} | self.start_trip()
@@ -160,6 +175,13 @@ class BucklService:
         threading.Thread(target=self.run_car_check, daemon=True).start()
         return {'action': 'car_check'}
 
+    def _say_finding(self, finding):
+        where = finding.get('position', '').replace('_', ' ')
+        self.say(f"{where + ': ' if where else ''}{finding.get('title', '')}. {finding.get('advice', '')}".strip())
+        if self.walkaround and self.walkaround['step'] == 'done':
+            summary = wa.summarise(self.walkaround)
+            self.say(f"Walkaround done. {summary['verdict']}")
+
     def board_status(self):
         now = time.time()
         ago = {k: (round(now - v, 1) if v else None) for k, v in self.board_seen.items()}
@@ -169,6 +191,7 @@ class BucklService:
         if self.end_trip().get('reason') == 'alert_active':
             return {'phase': 'driving', 'new': False, 'reason': 'alert_active'}
         self.phase, self.predrive, self.summary, self.trip_started = 'predrive', None, None, None
+        self.walkaround = None
         self.moving = False
         return {'phase': 'predrive'}
 
@@ -240,6 +263,73 @@ class BucklService:
         self._event('car_check', label=result['label'], source=source)
         return result
 
+    # ---- Car Walkaround ---------------------------------------------------------------------
+    def _camera(self):
+        """Walkaround photos come from the board's camera when it is connected (hold it at the tyre)."""
+        return self.board if getattr(self.board, 'configured', False) else self.frames
+
+    def start_walkaround(self):
+        if self.phase == 'driving':
+            return {'started': False, 'reason': 'driving: park first'}
+        self.walkaround = {'started_at': datetime.now(timezone.utc).isoformat(), 'tyres': {}, 'dashboard': None,
+                           'sound': None, 'step': 'tyres'}
+        self._event('walkaround_started')
+        return {'started': True, 'steps': ['4 tyres', 'dashboard', 'engine sound'],
+                'next': 'Hold the board about half a metre from the front left tyre.'}
+
+    def _walk(self):
+        if self.walkaround is None:
+            self.start_walkaround()
+        return self.walkaround
+
+    def check_tyre(self, position):
+        walk = self._walk()
+        if position not in wa.TYRE_POSITIONS:
+            position = next((p for p in wa.TYRE_POSITIONS if p not in walk['tyres']), wa.TYRE_POSITIONS[0])
+        try:
+            jpeg = self._camera().shot()
+            label = self.tyre_classifier.classify(jpeg) if self.tyre_classifier.ready else None
+            finding = wa.tyre_finding(position, label)
+        except Exception as error:
+            self.announce(f'[BUCKL] tyre check failed: {error!r}')
+            finding = {'position': position, 'label': 'error', 'title': 'Tyre check failed', 'urgency': 'monitor',
+                       'urgency_label': wa.URGENCY['monitor'], 'advice': 'Could not take the photo. Try again.'}
+        walk['tyres'][position] = finding
+        walk['step'] = 'tyres' if len(walk['tyres']) < 4 else 'dashboard'
+        self._event('walkaround_tyre', position=position, label=finding['label'])
+        return finding | {'remaining': [p for p in wa.TYRE_POSITIONS if p not in walk['tyres']]}
+
+    def check_dashboard(self):
+        walk = self._walk()
+        result = self.run_car_check()
+        walk['dashboard'] = result if result.get('readable') else None
+        if result.get('readable'):
+            walk['step'] = 'engine'
+        return result
+
+    def listen_engine(self, ms=4000):
+        walk = self._walk()
+        if not getattr(self.board, 'configured', False) or not hasattr(self.board, 'listen'):
+            return {'label': 'error', 'advice': 'Engine listening needs the ESP-Mosaico board.'}
+        try:
+            data = self.board.listen(ms)
+            label, features = wa.classify_sound(data)
+            finding = wa.sound_finding(label, features)
+        except Exception as error:
+            self.announce(f'[BUCKL] engine listen failed: {error!r}')
+            return {'label': 'error', 'advice': 'I could not listen just now. Try again.', 'error': str(error)[:150]}
+        walk['sound'] = finding
+        walk['step'] = 'done'
+        self._event('walkaround_engine', label=label)
+        return finding
+
+    def walkaround_report(self):
+        if self.walkaround is None:
+            return {'started': False}
+        walk = self.walkaround
+        return {'started': True, 'step': walk['step'], 'summary': wa.summarise(walk), 'tyres': walk['tyres'],
+                'dashboard': walk['dashboard'], 'engine': walk['sound']}
+
     # ---- state ------------------------------------------------------------------------------
     def trip_context(self):
         """What the voice agent needs to talk about THIS driver and trip (getTripContext tool).
@@ -287,6 +377,7 @@ class BucklService:
             'voice': ('device agent ' + self.speaker.device.agent_id if getattr(self.speaker, 'mode', '') == 'device' and self.speaker.device.agent_id else 'live' if self.speaker.ready else self.speaker.last_error or 'not started'),
             'car_check_ready': self.classifier.ready, 'errors': self.errors, 'events': self.events[-8:],
             'board': self.board_status(),
+            'walkaround': self.walkaround_report() if self.walkaround else None,
         }
 
     # ---- loops ------------------------------------------------------------------------------

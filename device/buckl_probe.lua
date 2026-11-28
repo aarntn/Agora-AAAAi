@@ -123,6 +123,52 @@ app:post("/screen", function(req)
                     buzzed = buzzed, buzz_error = buzz_err or "" } }
 end)
 
+-- ---------------------------------------------------------------------------------------------
+-- GET /api/lua/buckl/listen?ms=4000 : Car Walkaround "listen to the engine". For `ms` the board
+-- reads the microphone spectrum (32 bands, FFT 1024) and the IMU together (sound + vibration),
+-- shows live bars on its screen, and returns the raw numbers. The laptop classifies them into a
+-- fixed label list with fixed advice (experimental; never a diagnosis).
+-- ---------------------------------------------------------------------------------------------
+local audio_ok, audio = pcall(require, "audio")
+local system = require("system")
+
+local function listen(ms)
+  if not audio_ok then error("no audio module") end
+  local input, err = audio.open_input({ sample_rate = 16000, channels = 1, bits = 16 })
+  if not input then error("microphone: " .. tostring(err)) end
+  local analyzer, aerr = audio.analyzer({ input = input })
+  if not analyzer then input:close(); error("analyzer: " .. tostring(aerr)) end
+  local frames, vib, rate = {}, {}, 16000
+  local ok, perr = pcall(function()
+    local t0 = system.millis()
+    while system.millis() - t0 < ms do
+      local sp, serr = analyzer:read_spectrum({ fft_size = 1024, bands = 32 })
+      if not sp then error("spectrum: " .. tostring(serr)) end
+      rate = sp.sample_rate or rate
+      frames[#frames + 1] = { b = sp.bands, r = sp.rms, f = math.floor(sp.peak_freq_hz or 0) }
+      local s = sensor:read()
+      vib[#vib + 1] = { s.accel.x, s.accel.y, s.accel.z }
+      if #frames % 3 == 1 then        -- live bars on the board's screen (screen job draws them)
+        pcall(sync.queue_send, "buckl_scr", json.encode({
+          title = "LISTENING", color = "#0A9DFF", line = "Hold me near the engine",
+          hint = string.format("%d s", (ms - (system.millis() - t0)) // 1000 + 1), bars = sp.bands }), 0)
+      end
+    end
+  end)
+  pcall(analyzer.close, analyzer)
+  pcall(input.close, input)
+  if not ok then error(perr) end
+  return { ok = true, sample_rate = rate, fft_size = 1024, frames = frames, imu = vib, ms = ms }
+end
+
+app:get("/listen", function(req)
+  local ms = math.tointeger(tonumber((req.query or {}).ms or "") or 4000) or 4000
+  if ms < 1000 then ms = 1000 elseif ms > 8000 then ms = 8000 end
+  local ok, result = pcall(listen, ms)
+  if not ok then return { json = { ok = false, error = tostring(result) }, status = 500 } end
+  return { json = result }
+end)
+
 -- GET /api/lua/buckl/buzz?ms=300 : test the motor from the laptop.
 app:get("/buzz", function(req)
   local ms = math.tointeger(tonumber((req.query or {}).ms or "") or 300) or 300

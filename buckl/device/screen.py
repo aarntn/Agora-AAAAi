@@ -15,6 +15,9 @@ def screen_for(s, car=None):
     """Everything the board's screen needs, flat and short (fits small LCD fonts)."""
     phase = s.get('phase', 'driving')
     base = {'phase': phase, 'alarm': False, 'countdown': None, 'perclos': s['perclos'], 'fps': s['fps']}
+    walk = s.get('walkaround')
+    if walk and walk.get('started') and phase != 'driving' and s['mode'] != 'car_check':
+        return base | walkaround_screen(walk)
     if s['mode'] != 'car_check' and phase == 'predrive':
         return base | {'state': 'predrive', 'title': 'PRE-DRIVE CHECK', 'color': '#0A9DFF',
                        'line': "Answer BUCKL's 4 questions", 'hint': 'Tap: skip & start'}
@@ -49,3 +52,28 @@ def screen_for(s, car=None):
         out['car'] = {'title': car.get('title') or 'Unreadable', 'urgency': car.get('urgency_label', ''),
                       'advice': (car.get('advice') or '')[:120], 'at': car['at']}
     return out
+
+
+WALK_COLOUR = {'ok': '#22C58B', 'monitor': '#0A9DFF', 'soon': '#F5A524', 'stop': '#FF4D5E'}
+NEXT_STEP = {'front_left': 'front left tyre', 'front_right': 'front right tyre', 'rear_left': 'rear left tyre',
+             'rear_right': 'rear right tyre'}
+
+
+def walkaround_screen(walk):
+    """Car Walkaround on the board: progress while checking, then the verdict."""
+    summary, done = walk['summary'], walk['summary']['done']
+    progress = f"Tyres {done['tyres']}/4 - Dash {'yes' if done['dashboard'] else 'no'} - Engine {'yes' if done['engine'] else 'no'}"
+    if walk['step'] == 'done':
+        problems = summary['problems']
+        return {'state': 'walkaround', 'title': 'CAR CHECKED', 'color': WALK_COLOUR[summary['level']],
+                'line': (problems[0] if problems else summary['verdict'])[:60],
+                'verdict': progress, 'hint': 'Tap: start trip'}
+    if walk['step'] == 'tyres':
+        nxt = next((NEXT_STEP[p] for p in NEXT_STEP if p not in walk['tyres']), 'tyre')
+        line = f'Hold me at the {nxt}'
+    elif walk['step'] == 'dashboard':
+        line = 'Point me at the dashboard'
+    else:
+        line = 'Engine on, hold me near the bonnet'
+    return {'state': 'walkaround', 'title': 'CAR WALKAROUND', 'color': WALK_COLOUR.get(summary['level'], '#0A9DFF'),
+            'line': line, 'verdict': progress, 'hint': 'Tap or say "ready"'}

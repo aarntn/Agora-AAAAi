@@ -21,7 +21,8 @@ import httpx
 
 AGENT_UID = '1001'
 USER_UID = 2002
-GREETING = "Hi, I'm BUCKL. Before we drive: how many hours did you sleep last night?"
+GREETING = ("Hi, I'm BUCKL. You can talk to me in English or Bahasa Melayu. "
+            "Before we drive: how many hours did you sleep last night?")
 
 
 REST = 'https://api.agora.io/api/conversational-ai-agent/v2/projects/{app_id}/agents'
@@ -137,14 +138,29 @@ class VoiceAgent:
         # Agora-managed model: no vendor key needed (Agora Agents SDK README).
         return OpenAI(model=os.environ.get('BUCKL_AGORA_LLM_MODEL', 'gpt-4o-mini'), max_tokens=300, **common)
 
+    @staticmethod
+    def languages() -> list[str]:
+        """BUCKL_LANGUAGES (default 'en-US,ms-MY'): languages the driver may speak, mixed freely."""
+        langs = [x.strip() for x in os.environ.get('BUCKL_LANGUAGES', 'en-US,ms-MY').split(',') if x.strip()]
+        return langs or ['en-US']
+
     def build_agent(self, tool_list=None):
-        from agora_agent import Agent, Agora, Area, DeepgramSTT, MiniMaxTTS
+        from agora_agent import Agent, Agora, AresSTT, Area, DeepgramSTT, MiniMaxTTS
         area = getattr(Area, os.environ.get('AGORA_AREA', 'AP'))
         client = Agora(area=area, app_id=self.app_id, app_certificate=self.app_certificate)
-        agent = Agent(client=client, turn_detection={'language': 'en-US'}) \
-            .with_stt(DeepgramSTT(model='nova-3', language='en')) \
+        langs = self.languages()
+        if langs == ['en-US']:
+            # English only: Deepgram nova-3 (Agora-managed)
+            stt, turn = DeepgramSTT(model='nova-3', language='en'), {'language': 'en-US'}
+        else:
+            # Bahasa Melayu and/or a mix: Agora's own ASR (ARES, managed); its languages come from turn
+            # detection, which takes a list for a multi-language session (AgentKit then uses VAD end of speech).
+            stt, turn = AresSTT(), {'language': langs if len(langs) > 1 else langs[0]}
+        agent = Agent(client=client, turn_detection=turn) \
+            .with_stt(stt) \
             .with_llm(self._llm(tool_list)) \
-            .with_tts(MiniMaxTTS(model='speech_2_6_turbo', voice_id='English_captivating_female1'))
+            .with_tts(MiniMaxTTS(model='speech_2_6_turbo', voice_id='English_captivating_female1',
+                                 language_boost='auto'))   # pronounce Malay replies properly too
         return agent.with_tools(True) if tool_list else agent
 
     def start(self, tool_list=None) -> dict:
@@ -198,9 +214,18 @@ SYSTEM_PROMPT = (
     "You are BUCKL, a calm in-car co-pilot for drivers in Malaysia. The driver is driving: keep every reply to one "
     "or two short sentences, ask at most one simple question at a time, never ask them to read or look at a phone "
     "or screen, and never start long chats, quizzes or stories. Speak plainly and kindly, never lecture. "
+    # -- language
+    "Language: the driver may speak English, Bahasa Melayu, or a mix (Manglish). Always reply in the language the "
+    "driver last used; if they mix, reply in simple Bahasa Melayu with common English words, the way Malaysians "
+    "talk. Tools return English text: when replying in Bahasa Melayu, translate it faithfully and simply, adding "
+    "nothing and keeping every number. Understand Malay answers to the pre-drive questions, for example 'tidur "
+    "lima jam' is 5 hours slept, 'okay je' is ok, 'mengantuk sikit' is a bit tired, 'sangat mengantuk' is very "
+    "tired, 'jalan jauh' or 'balik kampung' is usually over 2 hours, and map them to the tool's English values. "
+    "'Saya okay' or 'saya tak apa-apa' after an alert means they are fine: call cancelAlert. 'Jom' or 'jom "
+    "gerak' means ready to go; 'dah sampai' means arrived. "
     # -- hard rules
     "Never diagnose a medical or vehicle problem: say 'may' or 'possible'. Only give car advice that comes from the "
-    "getCarCheck, startCarCheck or reportWarningLight tools, read word for word. Never tell a tired driver it is "
+    "getCarCheck, startCarCheck or reportWarningLight tools, read word for word (or faithfully translated). Never tell a tired driver it is "
     "fine to keep going; the driver always decides, but you say plainly what is safe. "
     # -- use the live context
     "Call getTripContext when you need to know this driver's situation: minutes driven, local time and whether it "
@@ -223,6 +248,14 @@ SYSTEM_PROMPT = (
     "After an eye-closure alert, ask if they are OK. If they say they are fine, call cancelAlert, then still "
     "advise a break at the next safe stop, firmly but kindly, especially if getTripContext shows more than one "
     "alert or break_due. Do not argue; repeat the safe option once. "
+    # -- Car Walkaround (pre-trip vehicle check)
+    "If the driver asks to check the car, or before a long trip if they agree, run the Car Walkaround while "
+    "parked: call startWalkaround, then guide them one step at a time. For each tyre (front left, front right, "
+    "rear left, rear right) say where to hold the board, wait until they say ready, call checkTyre and read the "
+    "result briefly. Then ask them to point the board at the dashboard with the engine on and call "
+    "checkDashboard. Then ask them to hold the board near the bonnet with the engine running and call "
+    "listenEngine; say it is an experimental sound check. Finish with getWalkaround and read the verdict and "
+    "any problems. Never add your own diagnosis; read only the tools' advice. "
     # -- the journey
     "Before a drive, ask four questions one at a time: hours slept, hours awake, how alert they feel "
     "(very alert, ok, a bit tired, very tired), and trip length (under 30 minutes, 30 to 60 minutes, 1 to 2 hours, "
@@ -230,7 +263,7 @@ SYSTEM_PROMPT = (
     "drive, say so plainly and suggest a ride, a nap or rest; the driver still decides. When the driver says they "
     "are ready to go, call startTrip. When they say they have arrived or parked, call endTrip and read the summary. "
     "If they ask about a warning light and you can see it in the camera image, call reportWarningLight with its "
-    "label; otherwise call startCarCheck. Then read the advice the tool returns, word for word.")
+    "label; otherwise call startCarCheck. Then read the advice the tool returns, word for word (or faithfully translated into Bahasa Melayu).")
 
 
 def tools(base_url: str, token: str) -> list[dict]:
@@ -265,6 +298,19 @@ def tools(base_url: str, token: str) -> list[dict]:
         tool('getTripContext', "This driver's situation: phase, minutes driven, local Malaysia time, whether it "
              'is a high-risk hour, alerts this trip, minutes since the last alert, whether a break is due, and the '
              'pre-drive answers (hours slept and awake, how alert, trip length) and plan.'),
+        tool('startWalkaround', 'Start the pre-trip Car Walkaround: 4 tyre photos, the dashboard, then the engine '
+             'sound. Only when parked.', method='POST', body={}),
+        tool('checkTyre', 'Photograph one tyre with the board camera and check it. Ask the driver to hold the board '
+             'about half a metre from that tyre first.', method='POST', required=('position',),
+             properties={'position': {'type': 'string', 'enum': ['front_left', 'front_right', 'rear_left',
+                                                                  'rear_right']}},
+             body={'position': '{{args.position}}'}),
+        tool('checkDashboard', 'Walkaround step: photograph the dashboard warning lights and read them (Car Check).',
+             method='POST', body={}),
+        tool('listenEngine', 'Walkaround step: with the engine running, listen for 4 seconds with the board held '
+             'near the bonnet (sound and vibration). Experimental: read the advice it returns.', method='POST',
+             body={}),
+        tool('getWalkaround', 'Walkaround results so far: each tyre, dashboard, engine, and the overall verdict.'),
         tool('startTrip', 'Start the trip once the driver is ready to drive (e.g. "let\'s go"). '
              'BUCKL then watches for tiredness and microsleeps.', method='POST', body={}),
         tool('endTrip', 'End the trip when the driver has arrived or parked. Returns the trip summary to read out. '

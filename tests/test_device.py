@@ -159,7 +159,7 @@ def test_voice_agent_join_config_has_tools_and_prompt(monkeypatch):
     agent = voice.build_agent(tool_list)
     assert agent.advanced_features.enable_tools is True
     names = [t['function']['name'] for t in llm['tools']]
-    assert names == ['getDriverState', 'cancelAlert', 'startCarCheck', 'reportWarningLight', 'getCarCheck', 'getTripContext', 'startTrip', 'endTrip', 'submitPredriveAnswers']
+    assert names == ['getDriverState', 'cancelAlert', 'startCarCheck', 'reportWarningLight', 'getCarCheck', 'getTripContext', 'startWalkaround', 'checkTyre', 'checkDashboard', 'listenEngine', 'getWalkaround', 'startTrip', 'endTrip', 'submitPredriveAnswers']
     assert llm['system_messages'][0]['content'] == SYSTEM_PROMPT
     assert not voice.speak('hello')   # not started: returns False, never raises
 
@@ -422,3 +422,91 @@ def test_trip_context_tool_gives_the_agent_this_drivers_situation(monkeypatch):
     c = context()
     assert c['phase'] == 'driving' and c['trip_minutes'] == 125 and c['break_due'] is True
     assert c['alerts_this_trip'] == {'tired': 0, 'microsleep': 0, 'harsh_brake': 0}
+
+
+def test_voice_agent_speaks_malay_and_english(monkeypatch):
+    """Default BUCKL_LANGUAGES: English + Bahasa Melayu via Agora ARES; en-US only falls back to Deepgram."""
+    from buckl.device.agora import GREETING, SYSTEM_PROMPT, VoiceAgent
+    monkeypatch.setenv('AGORA_APP_ID', 'a' * 32)
+    monkeypatch.setenv('AGORA_APP_CERTIFICATE', 'b' * 32)
+    monkeypatch.delenv('BUCKL_LANGUAGES', raising=False)
+    agent = VoiceAgent().build_agent()
+    assert agent.stt == {'vendor': 'ares'} and agent.turn_detection == {'language': ['en-US', 'ms-MY']}
+    assert agent.tts['params']['language_boost'] == 'auto'
+    assert 'Bahasa Melayu' in GREETING and 'Bahasa Melayu' in SYSTEM_PROMPT and 'cancelAlert' in SYSTEM_PROMPT
+    monkeypatch.setenv('BUCKL_LANGUAGES', 'en-US')
+    agent = VoiceAgent().build_agent()
+    assert agent.stt['vendor'] == 'deepgram' and agent.turn_detection == {'language': 'en-US'}
+
+
+def _listen_data(rms=6000, peak=300, spikes=0, shake=0.0, n=48):
+    """Synthetic /listen reply: n frames of RMS + peak Hz, optional spikes, IMU with optional shaking (g)."""
+    frames = [{'b': [100] * 32, 'r': rms, 'f': peak} for _ in range(n)]
+    for i in range(spikes):
+        frames[5 + i * 10]['r'] = rms * 3
+    imu = [[0, 0, 16384 * (1 + (shake if i % 2 else -shake))] for i in range(n)]
+    return {'ok': True, 'sample_rate': 16000, 'frames': frames, 'imu': imu}
+
+
+def test_engine_sound_rules_pick_one_label_with_fixed_advice():
+    from buckl.device.walkaround import SOUND_ADVICE, classify_sound, sound_finding
+    assert classify_sound(_listen_data(rms=500))[0] == 'too_quiet'
+    assert classify_sound(_listen_data(peak=3200))[0] == 'high_squeal'
+    assert classify_sound(_listen_data(spikes=5))[0] == 'knocking'
+    assert classify_sound(_listen_data(shake=0.25))[0] == 'rough_running'
+    talk = _listen_data()                              # irregular loud bursts (speech, bumps): not knocking
+    for i in (3, 5, 20, 22, 40):
+        talk['frames'][i]['r'] = 6000 * 3
+    assert classify_sound(talk)[0] != 'knocking'
+    assert classify_sound(_listen_data())[0] == 'engine_normal'
+    mixed = _listen_data()
+    for i, f in enumerate(mixed['frames']):           # high peaks, but wandering: not a steady squeal
+        f['f'] = 2000 + (i % 5) * 1500
+    assert classify_sound(mixed)[0] != 'high_squeal'
+    finding = sound_finding('high_squeal', {})
+    assert finding['advice'] == SOUND_ADVICE['high_squeal'][2] and finding['experimental'] is True
+    assert 'Possible' in finding['title']
+
+
+def test_car_walkaround_by_tool_and_by_tap(monkeypatch):
+    """startWalkaround -> 4 tyres -> dashboard -> engine -> verdict; the board screen follows; a tap runs a step."""
+    monkeypatch.setenv('BUCKL_TOOL_TOKEN', 'tool')
+    monkeypatch.setenv('BUCKL_NO_AUTOSTART', '1')
+    monkeypatch.delenv('ANTHROPIC_API_KEY', raising=False)
+    from buckl.device.screen import screen_for
+    from buckl.server import create_app as create_buckl_app
+    service, _ = make_service()
+    service.board.listen = lambda ms=4000: _listen_data(peak=3200)
+    client = TestClient(create_buckl_app(service))
+    tool = {'X-BUCKL-Token': 'tool'}
+    post = lambda name, **body: client.post(f'/buckl/tools/{name}', headers=tool, json=body or None).json()
+
+    assert client.post('/buckl/tools/startWalkaround').status_code == 401
+    assert post('startWalkaround')['started'] is True
+    s = screen_for(service.state())
+    assert s['title'] == 'CAR WALKAROUND' and 'front left' in s['line'] and s['verdict'].startswith('Tyres 0/4')
+
+    # without a vision key the tyre is photographed, not judged (honest)
+    first = post('checkTyre', position='front_left')
+    assert first['label'] == 'not_checked' and first['remaining'][0] == 'front_right'
+    service.tyre_classifier = type('T', (), {'ready': True, 'classify': lambda self, j: 'worn_tread'})()
+    for position in ('front_right', 'rear_left'):
+        assert post('checkTyre', position=position)['label'] == 'worn_tread'
+    # a tap runs the current step (last tyre), in a background thread
+    assert service.press_button()['action'] == 'walkaround_tyres'
+    import time
+    for _ in range(50):
+        if len(service.walkaround['tyres']) == 4:
+            break
+        time.sleep(.02)
+    assert service.walkaround['step'] == 'dashboard'
+
+    assert post('checkDashboard')['label'] == 'temperature'
+    engine = post('listenEngine')
+    assert engine['label'] == 'high_squeal' and engine['experimental'] is True
+    report = client.get('/buckl/tools/getWalkaround', headers=tool).json()
+    assert report['step'] == 'done' and report['summary']['level'] == 'stop'      # temperature light: stop
+    assert any('squeal' in p for p in report['summary']['problems'])
+    s = screen_for(service.state())
+    assert s['title'] == 'CAR CHECKED' and s['color'] == '#FF4D5E' and s['hint'] == 'Tap: start trip'
+    assert service.press_button()['action'] == 'start_trip'

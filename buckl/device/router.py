@@ -302,6 +302,35 @@ def build_router(service) -> APIRouter:
         return {k: result[k] for k in ('level', 'label', 'reasons', 'plan', 'disclaimer')} | {
             'note': 'Voice check: no tap test or face reading.'}
 
+    # ---- Car Walkaround (pre-trip): tyres, dashboard, engine sound + vibration -----------------
+    @router.post('/tools/startWalkaround')
+    def start_walkaround_tool(x_buckl_token: str | None = Header(default=None)):
+        check(x_buckl_token)
+        return service.start_walkaround()
+
+    @router.post('/tools/checkTyre')
+    async def check_tyre_tool(request: Request, x_buckl_token: str | None = Header(default=None)):
+        check(x_buckl_token)
+        if int(request.headers.get('content-length') or 0) > 1024:
+            raise HTTPException(413, 'Too large')
+        body = await request.json() if int(request.headers.get('content-length') or 0) else {}
+        return service.check_tyre(str(body.get('position', ''))[:32])
+
+    @router.post('/tools/checkDashboard')
+    def check_dashboard_tool(x_buckl_token: str | None = Header(default=None)):
+        check(x_buckl_token)
+        return service.check_dashboard()
+
+    @router.post('/tools/listenEngine')
+    def listen_engine_tool(x_buckl_token: str | None = Header(default=None)):
+        check(x_buckl_token)
+        return service.listen_engine()
+
+    @router.get('/tools/getWalkaround')
+    def get_walkaround_tool(x_buckl_token: str | None = Header(default=None)):
+        check(x_buckl_token)
+        return service.walkaround_report()
+
     @router.get('/tools/getTripContext')
     def get_trip_context(x_buckl_token: str | None = Header(default=None)):
         check(x_buckl_token)

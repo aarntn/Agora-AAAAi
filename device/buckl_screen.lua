@@ -98,6 +98,16 @@ local function draw(s, dark, show_car)
     end
   end
 
+  -- Car Walkaround "listen": live spectrum bars (32 bands, 0..255), low pitch left, high right
+  if type(s.bars) == "table" and #s.bars > 0 then
+    local n, x0, base, hmax = #s.bars, 24, H - 90, 150
+    local bw = (W - 48) // n
+    for i, v in ipairs(s.bars) do
+      local h = math.max(2, (math.tointeger(v) or 0) * hmax // 255)
+      screen:fill_rect(x0 + (i - 1) * bw, base - h, math.max(1, bw - 2), h, WHITE)
+    end
+  end
+
   local car = s.car
   if show_car and type(car) == "table" then
     screen:fill_round_rect(24, H - 170, W - 48, 100, 12, display.color(0, 0, 0, 150))
