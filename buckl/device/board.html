@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BUCKL Board Preview</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+  /* Reference rendering of /buckl/device/screen: the firmware should draw the same thing on the LCD. */
+  :root{--bg:#070B16;--text:#EAF0FF;--muted:#8B98B8;--bezel:#1A1F2B;--line:#2A3245}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:grid;place-items:center;gap:18px;background:var(--bg);color:var(--text);
+    font-family:Inter,system-ui,sans-serif;padding:16px}
+  .device{background:linear-gradient(160deg,#252B39,#12161F);border:1px solid var(--line);border-radius:28px;padding:18px 18px 22px;
+    box-shadow:0 30px 80px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.06);width:min(420px,100%)}
+  .cam{width:10px;height:10px;border-radius:50%;background:#0b0e14;border:2px solid #333b4d;margin:0 auto 12px}
+  /* 320x240 LCD, scaled up. Everything inside is what the firmware draws. */
+  .lcd{position:relative;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:#0A9DFF;
+    display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:6% 7%;color:#fff}
+  .lcd.flash{animation:flash .5s steps(1) infinite}
+  @keyframes flash{50%{filter:brightness(.55)}}
+  #title{font-size:clamp(24px,9vw,40px);font-weight:800;line-height:1.05;letter-spacing:.01em;text-shadow:0 2px 0 rgba(0,0,0,.15)}
+  #line{margin-top:10px;font-size:clamp(13px,4vw,17px);font-weight:600;opacity:.95}
+  #count{font-size:clamp(40px,16vw,72px);font-weight:800;line-height:1;margin-top:6px}
+  #hint{position:absolute;left:0;right:0;bottom:0;padding:6px 10px;font-size:12px;font-weight:700;background:rgba(0,0,0,.22)}
+  #car{position:absolute;inset:0;display:none;flex-direction:column;justify-content:center;padding:8%;background:#0A9DFF;text-align:left}
+  #car b{font-size:22px;line-height:1.1}#car .u{margin:8px 0;font-weight:800}#car p{margin:0;font-size:13px;opacity:.95}
+  #link{position:absolute;top:6px;right:8px;font-size:10px;font-weight:700;opacity:.8}
+  .controls{display:flex;justify-content:center;margin-top:18px}
+  .ai{width:64px;height:64px;border-radius:50%;border:0;cursor:pointer;font:700 14px Inter,sans-serif;color:#fff;
+    background:radial-gradient(circle at 35% 30%,#3a4258,#1b2030);box-shadow:0 4px 0 #0a0d13,inset 0 1px 0 rgba(255,255,255,.1)}
+  .ai:active{transform:translateY(3px);box-shadow:0 1px 0 #0a0d13}
+  .cap{color:var(--muted);font-size:12px;text-align:center;max-width:420px;line-height:1.5}
+  code{color:var(--text)}
+</style></head>
+<body>
+  <div class="device" aria-label="ESP-Mosaico">
+    <div class="cam"></div>
+    <div class="lcd" id="lcd">
+      <span id="link"></span>
+      <div id="title">…</div><div id="line"></div><div id="count"></div>
+      <div id="car"><b id="carT"></b><div class="u" id="carU"></div><p id="carA"></p></div>
+      <div id="hint"></div>
+    </div>
+    <div class="controls"><button class="ai" id="ai" title="AI button (short press)">AI</button></div>
+  </div>
+  <p class="cap">Preview of the ESP-Mosaico screen, drawn from the same <code>/buckl/device/screen</code> JSON the
+  firmware polls. The AI button here does what the board's button does.</p>
+<script>
+const $=id=>document.getElementById(id);
+let fails=0,carAt='',carUntil=0;
+async function tick(){
+  try{
+    const s=await (await fetch('/buckl/board/screen')).json();fails=0;
+    $('lcd').style.background=s.color;$('lcd').classList.toggle('flash',!!s.alarm);
+    $('title').textContent=s.title;$('line').textContent=s.line||'';$('hint').textContent=s.hint||'';
+    $('count').textContent=s.countdown!=null?s.countdown:'';$('link').textContent='';
+    if(s.car&&s.car.at!==carAt){carAt=s.car.at;carUntil=Date.now()+10000;
+      $('carT').textContent=s.car.title;$('carU').textContent=s.car.urgency;$('carA').textContent=s.car.advice;}
+    $('car').style.display=Date.now()<carUntil?'flex':'none';
+  }catch(e){if(++fails>=3){$('lcd').style.background='#64748B';$('lcd').classList.remove('flash');
+    $('title').textContent='NO LINK';$('line').textContent='Laptop not reachable';$('hint').textContent='';$('count').textContent='';}}
+}
+$('ai').onclick=async()=>{const r=await (await fetch('/buckl/board/press',{method:'POST'})).json();$('link').textContent=r.action||'';tick();};
+setInterval(tick,300);tick();
+</script></body></html>

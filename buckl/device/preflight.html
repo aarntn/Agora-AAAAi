@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BUCKL Preflight</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#070B16;--panel:#0E1526;--line:#1E2A44;--text:#EAF0FF;--muted:#8B98B8;--ok:#22C58B;--bad:#FF4D5E;--warn:#F5A524;--blue:#0A9DFF}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif;padding:24px 16px}
+  main{max-width:860px;margin:auto}
+  .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+  h1{margin:0;font-size:22px}
+  #verdict{padding:6px 12px;border-radius:999px;font-weight:800;font-size:13px}
+  #verdict.go{background:rgba(34,197,139,.15);color:var(--ok)}#verdict.no{background:rgba(255,77,94,.15);color:var(--bad)}
+  button{margin-left:auto;font:600 14px Inter,sans-serif;padding:9px 14px;border-radius:10px;border:0;background:var(--blue);color:#fff;cursor:pointer}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:6px 16px;margin-bottom:12px}
+  h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:12px 0 4px}
+  .row{display:grid;grid-template-columns:22px 1fr;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+  .row:first-of-type{border-top:0}
+  .dot{width:12px;height:12px;border-radius:50%;margin-top:4px}
+  .ok .dot{background:var(--ok)}.bad .dot{background:var(--bad)}.opt .dot{background:var(--warn)}
+  .name{font-weight:600}.name small{color:var(--muted);font-weight:400;margin-left:6px}
+  .detail{color:var(--muted);font-size:13px;word-break:break-word}
+  .fix{font-size:13px;margin-top:4px;color:var(--warn)}.bad .fix{color:#FF9AA4}
+  .links{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;margin-top:16px}a{color:var(--blue)}
+</style></head>
+<body><main>
+  <div class="top"><h1>Demo preflight</h1><span id="verdict">checking…</span><button id="again">Re-check</button></div>
+  <div id="out"></div>
+  <div class="links"><a href="/buckl/">Debug dashboard</a><a href="/buckl/board">Board preview</a><a href="/buckl/carcheck-sheet">Car Check sheet</a></div>
+</main>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function run(){
+  document.getElementById('verdict').textContent='checking…';
+  const r=await (await fetch('/buckl/preflight.json')).json();
+  const v=document.getElementById('verdict');v.className=r.ready?'go':'no';
+  v.textContent=r.ready?'Ready to film':'Not ready: fix the red items';
+  const groups={};for(const c of r.checks)(groups[c.group]=groups[c.group]||[]).push(c);
+  document.getElementById('out').innerHTML=Object.entries(groups).map(([g,cs])=>`<section><h2>${esc(g)}</h2>${cs.map(c=>
+    `<div class="row ${c.ok?'ok':c.required?'bad':'opt'}"><span class="dot"></span><div>
+      <div class="name">${esc(c.name)}${c.required?'':'<small>optional</small>'}</div>
+      <div class="detail">${esc(c.detail)}</div>${c.fix?`<div class="fix">${esc(c.fix)}</div>`:''}</div></div>`).join('')}</section>`).join('');
+}
+document.getElementById('again').onclick=run;run();
+</script></body></html>

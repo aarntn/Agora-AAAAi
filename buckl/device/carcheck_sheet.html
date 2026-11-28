@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Car Check Test Sheet</title>
+<style>
+  :root{--bg:#F4F5F8;--card:#0B0D12;--text:#14161C;--muted:#5B6275;--red:#FF3B30;--amber:#FFB000}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif;padding:24px 16px}
+  header{max-width:900px;margin:0 auto 18px}
+  h1{margin:0 0 6px;font-size:22px}p{margin:0;color:var(--muted);font-size:14px;line-height:1.5}
+  .grid{max-width:900px;margin:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+  .card{background:var(--card);border-radius:16px;aspect-ratio:4/3;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:10px;cursor:zoom-in;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .card svg{width:46%;height:auto;filter:drop-shadow(0 0 10px currentColor)}
+  .label{font-size:12px;font-weight:700;letter-spacing:.06em;color:#8A93A8;text-transform:uppercase;padding:0 12px;text-align:center}
+  .red{color:var(--red)}.amber{color:var(--amber)}
+  #full{position:fixed;inset:0;background:#000;display:none;align-items:center;justify-content:center;cursor:zoom-out}
+  #full svg{width:min(60vw,60vh);height:auto;filter:drop-shadow(0 0 24px currentColor)}
+  #full .label{position:absolute;bottom:24px}
+  @media print{body{background:#fff;padding:0}header p.screen{display:none}.grid{grid-template-columns:1fr 1fr}}
+</style></head>
+<body>
+<header>
+  <h1>Car Check test sheet</h1>
+  <p>Generic dashboard warning symbols for the demo. Print this page, or tap a card to show it full screen on a phone
+  and hold it 20–30 cm from the camera. The blank card should come back as "could not read".</p>
+  <p class="screen">Expected labels are under each card. Keep a note of hits and misses for the hit rate.</p>
+</header>
+<main class="grid" id="grid"></main>
+<div id="full"></div>
+<script>
+// Simplified generic symbols (in the style of the standard warning-lamp pictograms), drawn here.
+const S='fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"';
+const icons=[
+ ['oil','red','Oil pressure',`<svg viewBox="0 0 120 80" ${S}><path d="M14 34l12 6"/><path d="M26 32h44l12-8 24-6-26 30H26z"/><path d="M38 32v-8h16v8M46 24v-6M40 18h12"/><path d="M104 44c0 0-5 7-5 10a5 5 0 0 0 10 0c0-3-5-10-5-10z" fill="currentColor"/></svg>`],
+ ['battery','red','Battery / charging',`<svg viewBox="0 0 120 80" ${S}><rect x="14" y="22" width="92" height="48" rx="4"/><path d="M28 22v-8h14v8M78 22v-8h14v8"/><path d="M30 46h16M38 38v16M76 46h16"/></svg>`],
+ ['temperature','red','Engine temperature',`<svg viewBox="0 0 120 90" ${S}><path d="M60 10v44"/><circle cx="60" cy="60" r="8"/><path d="M60 22h12M60 32h12M60 42h12"/><path d="M18 76c8-6 16 6 24 0s16 6 24 0 16 6 24 0 16 6 24 0"/></svg>`],
+ ['check_engine','amber','Check engine',`<svg viewBox="0 0 120 80" ${S}><path d="M22 34h10v-8h30v-6h-16M54 20v6M62 26h14l8 8h10v-6h8v28h-8v-6H90l-8 12H40l-8-8h-10v8h-8V34h8z"/></svg>`],
+ ['brake','red','Brake system',`<svg viewBox="0 0 120 80" ${S}><circle cx="60" cy="40" r="24"/><path d="M60 26v18"/><circle cx="60" cy="53" r="1.5" fill="currentColor"/><path d="M26 18a34 34 0 0 0 0 44M94 18a34 34 0 0 1 0 44"/></svg>`],
+ ['tyre_pressure','amber','Tyre pressure',`<svg viewBox="0 0 120 80" ${S}><path d="M34 62c-10-10-12-28-4-42M86 62c10-10 12-28 4-42"/><path d="M30 20c8 4 52 4 60 0M34 62c8 4 44 4 52 0"/><path d="M40 70h40"/><path d="M60 30v16"/><circle cx="60" cy="54" r="1.5" fill="currentColor"/></svg>`],
+ ['unreadable','muted','Blank (no light)',''],
+];
+const grid=document.getElementById('grid'),full=document.getElementById('full');
+for(const [label,tone,name,svg] of icons){
+  const c=document.createElement('div');c.className='card '+tone;
+  c.innerHTML=svg+`<div class="label">${name} · expect <b>${label}</b></div>`;
+  c.onclick=()=>{full.className=tone;full.innerHTML=svg+`<div class="label">${name}</div>`;full.style.display='flex';};
+  grid.appendChild(c);
+}
+full.onclick=()=>{full.style.display='none';};
+</script></body></html>

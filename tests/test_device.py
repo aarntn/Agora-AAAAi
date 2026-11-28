@@ -229,6 +229,9 @@ def test_driver_journey_on_the_board(monkeypatch):
         service.on_frame(b'x', t)
     s = screen()
     assert s['state'] == 'alarm' and s['countdown'] is not None and s['hint'] == 'AI: I am OK'
+    # a misheard "we've arrived" must not silence the alarm
+    refused = client.post('/buckl/tools/endTrip', headers=tool).json()
+    assert refused['ended'] is False and refused['reason'] == 'alert_active' and screen()['state'] == 'alarm'
     assert press() == {'action': 'ok', 'cancelled': True}
 
     face.closed = False
@@ -273,3 +276,25 @@ def test_anthropic_car_check_classifier_parses_label_and_refusal():
     assert messages.kwargs['messages'][0]['content'][0]['source']['media_type'] == 'image/jpeg'
     refused = AnthropicClassifier(client=NS(messages=FakeMessages('', stop='refusal')))
     assert refused.classify(b'\xff\xd8x') == 'unreadable'
+
+
+def test_demo_pages_preview_and_preflight(monkeypatch):
+    monkeypatch.setenv('BUCKL_NO_AUTOSTART', '1')
+    monkeypatch.setenv('BUCKL_DEVICE_TOKEN', 'board')
+    monkeypatch.delenv('BUCKL_PUBLIC_URL', raising=False)
+    from buckl.server import create_app as create_buckl_app
+    service, _ = make_service()
+    client = TestClient(create_buckl_app(service))
+    for page in ('/buckl/board', '/buckl/carcheck-sheet', '/buckl/preflight'):
+        assert client.get(page).status_code == 200
+        assert client.get(page, headers={'CF-Connecting-IP': '1.2.3.4'}).status_code == 403
+    # the preview reads the same screen JSON but does not count as the board being online
+    assert client.get('/buckl/board/screen').json()['state'] == 'predrive'
+    assert client.get('/buckl/state').json()['board']['online'] is False
+    assert client.post('/buckl/board/press').json()['action'] == 'start_trip'
+    client.get('/buckl/device/screen', headers={'X-BUCKL-Device-Token': 'board'})
+    assert client.get('/buckl/state').json()['board']['online'] is True
+    report = client.get('/buckl/preflight.json').json()
+    names = {c['name']: c for c in report['checks']}
+    assert names['Board polling the screen']['ok'] and not names['Tunnel reaches the tools']['ok']
+    assert report['ready'] is False and names['Tunnel reaches the tools']['fix']

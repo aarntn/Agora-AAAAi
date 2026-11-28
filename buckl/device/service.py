@@ -47,6 +47,7 @@ class BucklService:
         self.trip_started: float | None = None
         self.trip_events_from = 0
         self.summary: dict | None = None
+        self.board_seen = {'screen': 0.0, 'button': 0.0, 'frame': 0.0}   # last ESP-Mosaico requests
         self._stop = threading.Event()
         self._threads: list[threading.Thread] = []
 
@@ -120,7 +121,11 @@ class BucklService:
     def end_trip(self):
         if self.phase != 'driving':
             return {'phase': self.phase, 'ended': False, 'summary': self.summary}
-        self.cancel_alert()
+        # Never end (and so silence) a trip while an alert runs: the driver must answer it first
+        # ("I'm OK" / AI button). A misheard "we've arrived" must not cancel a microsleep alarm.
+        if self.eyes.snapshot.alarm or self.countdown_until is not None or self.emergency_sent:
+            return {'phase': 'driving', 'ended': False, 'reason': 'alert_active',
+                    'say': 'An alert is still running. Say "I am OK" first.'}
         self.moving = False
         with self.lock:
             self.eyes.set_moving(False)
@@ -136,8 +141,29 @@ class BucklService:
         self._event('trip_ended', alerts=alerts, minutes=minutes)
         return {'phase': 'summary', 'ended': True, 'summary': self.summary}
 
+    def press_button(self):
+        """The ESP-Mosaico AI button (short press). Its meaning follows the journey stage."""
+        s = self.state()
+        if s['phase'] in ('predrive', 'ready'):
+            self.say("Let's go. I'll keep an eye on you.")
+            return {'action': 'start_trip'} | self.start_trip()
+        if s['phase'] == 'summary':
+            self.say('New trip. Before we drive: how many hours did you sleep last night?')
+            return {'action': 'new_trip'} | self.new_trip()
+        if s['alarm'] or s['countdown_seconds'] is not None or s['emergency_sms']:
+            return {'action': 'ok'} | self.cancel_alert()
+        self._event('ai_button')
+        threading.Thread(target=self.run_car_check, daemon=True).start()
+        return {'action': 'car_check'}
+
+    def board_status(self):
+        now = time.time()
+        ago = {k: (round(now - v, 1) if v else None) for k, v in self.board_seen.items()}
+        return {'online': ago['screen'] is not None and ago['screen'] < 3, 'seconds_ago': ago}
+
     def new_trip(self):
-        self.end_trip()
+        if self.end_trip().get('reason') == 'alert_active':
+            return {'phase': 'driving', 'new': False, 'reason': 'alert_active'}
         self.phase, self.predrive, self.summary, self.trip_started = 'predrive', None, None, None
         self.moving = False
         return {'phase': 'predrive'}
@@ -169,7 +195,10 @@ class BucklService:
             label = self.classifier.classify(jpeg)
             result = finding_for(label) | {'source': 'bedrock', 'stub': False}
         except Exception as error:  # report, never crash the loop
-            result = {'label': 'error', 'readable': False, 'error': str(error), 'stub': False,
+            # Short, provider-neutral error text: this reaches the board screen and the agent.
+            self.announce(f'[BUCKL] car check failed: {error!r}')
+            message = str(error) if isinstance(error, RuntimeError) else error.__class__.__name__
+            result = {'label': 'error', 'readable': False, 'error': message[:150], 'stub': False,
                       'advice': 'Car Check is not available right now.'}
         result['at'] = datetime.now(timezone.utc).isoformat()
         self.car_check = result
@@ -198,6 +227,7 @@ class BucklService:
             'tilt_deg': round(self.motion.tilt_deg, 1), 'fps': round(self.fps, 1),
             'voice': ('device agent ' + self.speaker.device.agent_id if getattr(self.speaker, 'mode', '') == 'device' and self.speaker.device.agent_id else 'live' if self.speaker.ready else self.speaker.last_error or 'not started'),
             'car_check_ready': self.classifier.ready, 'errors': self.errors, 'events': self.events[-8:],
+            'board': self.board_status(),
         }
 
     # ---- loops ------------------------------------------------------------------------------

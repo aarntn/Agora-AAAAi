@@ -230,7 +230,8 @@ def tools(base_url: str, token: str) -> list[dict]:
         tool('getCarCheck', 'Latest Car Check result: the possible problem, urgency and the advice to read out.'),
         tool('startTrip', 'Start the trip once the driver is ready to drive (e.g. "let\'s go"). '
              'BUCKL then watches for tiredness and microsleeps.', method='POST', body={}),
-        tool('endTrip', 'End the trip when the driver has arrived or parked. Returns the trip summary to read out.',
+        tool('endTrip', 'End the trip when the driver has arrived or parked. Returns the trip summary to read out. '
+             'Refused while an alert is running: the driver must say they are OK first.',
              method='POST', body={}),
         tool('submitPredriveAnswers', 'Score readiness to drive from the four pre-drive answers.', method='POST',
              properties={

@@ -10,7 +10,7 @@
 """
 import os
 import secrets
-import threading
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -23,6 +23,9 @@ from ..core.scoring import predrive_score
 from .agora import SYSTEM_PROMPT, tools
 
 PAGE = Path(__file__).with_name('dashboard.html')
+BOARD_PAGE = Path(__file__).with_name('board.html')
+SHEET_PAGE = Path(__file__).with_name('carcheck_sheet.html')
+PREFLIGHT_PAGE = Path(__file__).with_name('preflight.html')
 MAX_FRAME = 512 * 1024
 
 
@@ -76,6 +79,69 @@ def screen_for(s, car=None):
     return out
 
 
+def run_preflight(service, tool_token, device_token):
+    """Everything the demo depends on, each with a plain fix. Runs only on the laptop."""
+    import httpx
+    env = os.environ.get
+    s = service.state()
+    checks = []
+
+    def add(group, name, ok, detail, fix='', required=True):
+        checks.append({'group': group, 'name': name, 'ok': bool(ok), 'required': required,
+                       'detail': detail, 'fix': '' if ok else fix})
+
+    voice_mode = env('BUCKL_VOICE', 'laptop')
+    add('Camera', 'Frames arriving', s['fps'] > 3, f"{s['fps']} fps from {env('BUCKL_FRAME_SOURCE', 'webcam')}",
+        'Check the webcam / board camera; see errors on the dashboard')
+    add('Camera', 'Face visible', s['face_visible'], 'face tracked' if s['face_visible'] else 'no face in frame',
+        'Sit in front of the camera, light on your face', required=False)
+    add('Agora', 'App ID', len(env('AGORA_APP_ID', '')) == 32, 'set' if env('AGORA_APP_ID') else 'missing',
+        'AGORA_APP_ID in .env (Console → project)')
+    add('Agora', 'App Certificate', bool(env('AGORA_APP_CERTIFICATE')), 'set' if env('AGORA_APP_CERTIFICATE') else 'missing',
+        'AGORA_APP_CERTIFICATE in .env (needed for laptop voice fallback)', required=voice_mode == 'laptop')
+    add('Agora', 'RESTful customer ID + secret', env('AGORA_CUSTOMER_ID') and env('AGORA_CUSTOMER_SECRET'),
+        'set' if env('AGORA_CUSTOMER_ID') else 'missing',
+        'Console → Developer Toolkit → RESTful API → Add secret; put both in .env', required=voice_mode == 'device')
+    add('Agora', 'Voice', s['voice'].startswith('device agent') or s['voice'] == 'live', s['voice'],
+        'Board talking? press Link board voice. Fallback: Laptop voice', required=False)
+
+    public = env('BUCKL_PUBLIC_URL', '')
+    reachable, detail = False, 'BUCKL_PUBLIC_URL not set'
+    if public.startswith('https://'):
+        try:
+            r = httpx.get(public.rstrip('/') + '/buckl/tools/getDriverState',
+                          headers={'X-BUCKL-Token': tool_token}, timeout=6)
+            reachable, detail = r.status_code == 200, f'{public} → HTTP {r.status_code}'
+        except httpx.HTTPError as error:
+            detail = f'{public} unreachable: {error.__class__.__name__}'
+    add('Tools', 'Tunnel reaches the tools', reachable, detail,
+        'cloudflared tunnel --url http://localhost:8000, then BUCKL_PUBLIC_URL=<https url> and restart; '
+        'update Agent Studio tools if the URL changed')
+    add('Tools', 'Tool token set in .env', bool(env('BUCKL_TOOL_TOKEN')) and env('BUCKL_TOOL_TOKEN') != 'change-me-long-random',
+        'set' if env('BUCKL_TOOL_TOKEN') else 'generated per run (changes on restart)', 'Set BUCKL_TOOL_TOKEN in .env')
+
+    board = s['board']
+    add('Board', 'Device token set in .env', bool(env('BUCKL_DEVICE_TOKEN')),
+        'set' if env('BUCKL_DEVICE_TOKEN') else 'generated per run', 'Set BUCKL_DEVICE_TOKEN in .env')
+    add('Board', 'Board polling the screen', board['online'],
+        f"last poll {board['seconds_ago']['screen']} s ago" if board['seconds_ago']['screen'] is not None else 'never',
+        'Firmware task A; same Wi-Fi (or the tunnel); Windows firewall allows Python', required=False)
+    add('Board', 'Board camera frames', board['seconds_ago']['frame'] is not None and board['seconds_ago']['frame'] < 3,
+        f"last frame {board['seconds_ago']['frame']} s ago" if board['seconds_ago']['frame'] is not None else 'never',
+        'Firmware task B and BUCKL_FRAME_SOURCE=push (stretch)', required=False)
+
+    add('Car Check', 'Vision model configured', s['car_check_ready'],
+        type(service.classifier).__name__ if s['car_check_ready'] else 'no credentials',
+        'ANTHROPIC_API_KEY in .env, or BEDROCK_VISION_MODEL_ID + AWS keys; restart')
+    last = service.car_check or {}
+    add('Car Check', 'Last check worked', last.get('label') not in (None, 'error'),
+        last.get('label', 'not run yet') if not last.get('error') else last['error'][:120],
+        'Print /buckl/carcheck-sheet, hold one light to the camera, press Car Check', required=False)
+
+    ready = all(c['ok'] for c in checks if c['required'])
+    return {'ready': ready, 'voice_mode': voice_mode, 'checks': checks}
+
+
 class Toggle(BaseModel):
     moving: bool
 
@@ -125,6 +191,31 @@ def build_router(service) -> APIRouter:
     @local.post('/acknowledge')
     def acknowledge():
         return service.cancel_alert()
+
+    @local.get('/board', include_in_schema=False)
+    def board_page():
+        return FileResponse(BOARD_PAGE)
+
+    @local.get('/board/screen')
+    def board_screen():
+        """Same JSON the ESP-Mosaico gets, for the on-laptop preview (does not mark the board as seen)."""
+        return screen_for(service.state(), service.car_check)
+
+    @local.post('/board/press')
+    def board_press():
+        return service.press_button()
+
+    @local.get('/carcheck-sheet', include_in_schema=False)
+    def carcheck_sheet():
+        return FileResponse(SHEET_PAGE)
+
+    @local.get('/preflight', include_in_schema=False)
+    def preflight_page():
+        return FileResponse(PREFLIGHT_PAGE)
+
+    @local.get('/preflight.json')
+    def preflight():
+        return run_preflight(service, token, device_token)
 
     @local.post('/trip/{action}')
     def trip(action: str):
@@ -258,6 +349,7 @@ def build_router(service) -> APIRouter:
     @router.get('/device/screen')
     def device_screen(x_buckl_device_token: str | None = Header(default=None)):
         check_device(x_buckl_device_token)
+        service.board_seen['screen'] = time.time()
         return screen_for(service.state(), service.car_check)
 
     @router.post('/device/button')
@@ -265,18 +357,8 @@ def build_router(service) -> APIRouter:
         """AI button short press. predrive/ready: start trip. summary: new trip.
         driving: "I'm OK" while an alert runs, otherwise Car Check."""
         check_device(x_buckl_device_token)
-        s = service.state()
-        if s['phase'] in ('predrive', 'ready'):
-            service.say("Let's go. I'll keep an eye on you.")
-            return {'action': 'start_trip'} | service.start_trip()
-        if s['phase'] == 'summary':
-            service.say("New trip. Before we drive: how many hours did you sleep last night?")
-            return {'action': 'new_trip'} | service.new_trip()
-        if s['alarm'] or s['countdown_seconds'] is not None or s['emergency_sms']:
-            return {'action': 'ok'} | service.cancel_alert()
-        service._event('ai_button')
-        threading.Thread(target=service.run_car_check, daemon=True).start()
-        return {'action': 'car_check'}
+        service.board_seen['button'] = time.time()
+        return service.press_button()
 
     @router.post('/device/frame')
     async def device_frame(request: Request, x_buckl_device_token: str | None = Header(default=None)):
@@ -293,6 +375,7 @@ def build_router(service) -> APIRouter:
                 raise HTTPException(413, 'Frame too large (max 512 KB)')
         if not jpeg.startswith(b'\xff\xd8'):
             raise HTTPException(415, 'Body must be one JPEG image')
+        service.board_seen['frame'] = time.time()
         push(jpeg)
         return {'ok': True}
 

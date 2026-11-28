@@ -1,0 +1,59 @@
+# Demo runbook
+
+For whoever films and presents. The driver only ever touches the ESP-Mosaico: its voice, screen and AI button.
+The laptop runs BUCKL's backend and stays out of the shot (or in the corner as "the brain", never as the UI).
+
+## Pages on the laptop (localhost only)
+
+| Page | Use |
+|---|---|
+| `http://localhost:8000/buckl/preflight` | **Run before every take.** Green = ready; each red line says how to fix it |
+| `http://localhost:8000/buckl/board` | Board screen preview, drawn from the same JSON the firmware polls; has the AI button |
+| `http://localhost:8000/buckl/carcheck-sheet` | 6 warning lights + 1 blank. Print it, or tap a card to show it full screen on a phone |
+| `http://localhost:8000/buckl/` | Debug dashboard: camera, metrics, trip controls, events, Laptop voice fallback |
+
+## 15 minutes before filming
+
+1. `python -m uvicorn buckl.server:app --host 0.0.0.0 --port 8000` and `cloudflared tunnel --url http://localhost:8000`.
+   If the tunnel URL changed: update `BUCKL_PUBLIC_URL`, restart, and update the tools in Agent Studio.
+2. Open **Preflight** → everything required is green.
+3. Board: talking (Agent Studio conversation running) → dashboard **Link board voice** → board says "BUCKL is connected."
+4. Board screen shows blue **PRE-DRIVE CHECK** (preflight: "Board polling the screen" green).
+5. Car Check: try two cards from the sheet; note hits for the slide ("5 of 6 read correctly").
+6. Dashboard → Trip → **New trip** so the take starts clean.
+
+## Shot list (target 2:30)
+
+| # | Time | On camera (board in frame) | Says / does | Board screen |
+|---|---|---|---|---|
+| 1 | 0:00 | Board on the dash mount, driver sits | Board: "Hi, I'm BUCKL. Before we drive: how many hours did you sleep?" | blue PRE-DRIVE CHECK |
+| 2 | 0:15 | Driver answers 4 questions (say 5 h, 16 h, a bit tired, over 2 h) | Board reads the result + plan | amber BREAK FIRST |
+| 3 | 0:40 | "OK, let's go." | Board: "Let's go. I'll keep an eye on you." | green ALERT |
+| 4 | 0:55 | Driver closes eyes 2+ s | Board: "You closed your eyes… Are you OK?" | red WAKE UP + countdown, flashing |
+| 5 | 1:10 | Driver: "I'm OK" (or presses AI) | | back to green |
+| 6 | 1:25 | Hold the oil card to the camera, press AI | Board reads the advice | blue CAR CHECK → result |
+| 7 | 1:50 | "We've arrived." | Board reads the trip summary | purple TRIP DONE |
+| 8 | 2:05 | Cut to architecture slide | Voice-over: on-device voice (Agora RTSA), board UI, laptop vision, simulated SMS | |
+
+**Optional extra take (safety net):** at shot 4, say nothing for 10 s → board: "I have alerted your emergency
+contact" (simulated; nothing is sent). Say "simulated" in the voice-over.
+
+## If something breaks mid-take
+
+| Symptom | Do |
+|---|---|
+| Board voice silent | Dashboard → **Laptop voice** (keep the board screen in shot); say so in the voice-over |
+| Board screen frozen / NO LINK | Same Wi-Fi? Firewall prompt? Otherwise film `/buckl/board` and say "board UI preview" |
+| Agent doesn't call tools | Check the tunnel (preflight). The board's AI button drives the whole journey without voice |
+| Car Check "not available" | Preflight → Car Check key. Skip shot 6 rather than fake it |
+| Alert won't clear | Eyes must open first, then "I'm OK"/AI. Ending a trip is refused while an alert runs (by design) |
+
+## What we can honestly claim
+
+- Voice runs **on the ESP-Mosaico** (Agora device firmware + Agent Studio). BUCKL makes it speak first through the
+  Agora REST `speak` API.
+- The ESP-Mosaico is the driver's interface: screen, AI button, voice (and camera if firmware task B lands).
+- Eye-closure detection runs on the laptop (MediaPipe). Motion is simulated (starting a trip = moving); emergency
+  texts are simulated.
+- Car Check: a vision model only picks a label from a fixed list; the advice comes from our own table and says
+  "possible cause, not a diagnosis".

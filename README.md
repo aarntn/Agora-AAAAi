@@ -18,6 +18,7 @@ dashboard warning light. An **Agora Conversational AI** voice agent talks the dr
 | [`docs/BUCKL_MOSAICO_ARCHITECTURE.md`](docs/BUCKL_MOSAICO_ARCHITECTURE.md) | Architecture, Agora integration, AWS, data and privacy |
 | [`device/README.md`](device/README.md) | Run book: board → laptop → Agora voice → Car Check |
 | [`docs/SUBMISSION.md`](docs/SUBMISSION.md) | Submission form text, presentation outline |
+| [`docs/DEMO_RUNBOOK.md`](docs/DEMO_RUNBOOK.md) | Filming: preflight, shot list, fallbacks, what we can claim |
 | [`docs/DEVICE_HANDOVER.md`](docs/DEVICE_HANDOVER.md) | **Start here today:** the ESP-Mosaico is the UI (screen, AI button, voice, camera); firmware tasks + laptop run book |
 | [`docs/AGORA_DEVICE_INTEGRATION_PLAN.md`](docs/AGORA_DEVICE_INTEGRATION_PLAN.md) | Agora voice on the device (workshop Part 4): options, integration, what to do meanwhile |
 
