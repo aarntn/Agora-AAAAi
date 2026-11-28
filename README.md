@@ -1,155 +1,121 @@
-# Kopilot · Eyes on you. Eyes on your car.
+# KopiLot
 
-**Physical AI Hackathon Malaysia 2026** · Agora × Espressif · Track: **Social Impact** (road safety)
+**A bilingual driving companion for Malaysian roads.** KopiLot checks driver readiness before a trip, alerts the driver when the camera detects prolonged eye closure, and explains common dashboard warning lights in English or Bahasa Melayu.
 
-Microsleep is linked to about **1 in 5 road crashes in Malaysia** (MIROS, Feb 2026). Most cars on Malaysian
-roads have no driver monitoring, and many drivers don't know what a dashboard warning light means.
+Physical AI Hackathon Malaysia 2026 · Agora × Espressif · Social Impact
 
-Kopilot turns the **ESP-Mosaico** into a talking dashboard co-pilot. It watches the driver for microsleeps,
-checks the car before the trip (tyres, dashboard, engine sound and vibration), and an **Agora
-Conversational AI** agent talks the driver through everything, in **English or Bahasa Melayu**.
+![KopiLot cover in English and Bahasa Melayu](docs/cover.png)
 
-> **Status words.** *On the board* = ran on the real ESP-Mosaico today. *Unit-tested* = covered by the 24 tests
-> (`python -m pytest tests -q`). *Built today* = shown in the demo video (only after it is on video).
+[Try the demo](#try-it) · [Architecture](#architecture) · [Evidence and limits](#evidence-and-limits) · [Demo runbook](docs/DEMO_RUNBOOK.md)
 
-## What it does
+## Why Malaysia
 
-| Feature | How | Status |
-|---|---|---|
-| **Pre-drive check** | Agent asks 4 questions by voice (sleep, hours awake, alertness, trip length) → Ready / Break first / Don't drive on the board | Unit-tested; screen on the board |
-| **Driver Watch** | Laptop webcam → MediaPipe face landmarks → EyeEngine (PERCLOS, blink length, yawns). Microsleep → local alarm, board flashes red and **buzzes**, agent asks "Are you OK?"; no answer → 10 s countdown → emergency contact (**simulated**) | Unit-tested; webcam 28 fps, buzz on the board |
-| **Answer an alert** | Say "I'm OK" / "saya okay", or **tap the board's screen** | Taps on the board (3/3 counted) |
-| **Knows this trip** | `getTripContext` tool: minutes driven, Malaysia time and high-risk hour, alerts this trip, break due, pre-drive answers → "You've driven 90 minutes on 5 hours of sleep…" | Unit-tested; live through the tunnel |
-| **Drowsy-driving and Malaysia knowledge** | Prompt: short replies while driving, nap + coffee, 2–6 am risk, R&R not the emergency lane, balik kampung, Ramadan, 999 | In the prompt; to hear in a test drive |
-| **English + Bahasa Melayu** | Agora ARES speech recognition with `en-US` + `ms-MY` turn detection; replies in the driver's language; tool advice translated faithfully; Kopilot's own alert lines and the board screen switch to Malay (`setDriverLanguage`) | Starts on Agora; speech quality to verify |
-| **Car Check** | Hold a warning light to the camera → offline matcher picks 1 of 6 symbols or "try again" → **our** advice table sets urgency (Monitor / Book service soon / Stop) | Unit-tested; matcher ready |
-| **Car Walkaround** *(new)* | Before a trip, Kopilot guides the driver around the car: 4 tyre photos (board camera), dashboard, then **engine sound + vibration** from the board's mic and IMU with live spectrum bars on its screen → one verdict | On the board through the tunnel; **sound check experimental** |
-| **NO LINK** | If the laptop goes quiet for 6 s, the board turns grey, says "Kopilot can't see you" and buzzes once | On the board |
-| **Trip summary** | "We've arrived" → minutes, alerts, verdict on the board and read aloud | Unit-tested |
+Malaysia recorded **646,154 road crashes and 6,482 road deaths in 2025** in the Department of Statistics Malaysia's compendium, using police data. These figures cover all crash causes and road users. The Ministry of Transport's road safety plan targets a 50% reduction in road deaths by 2030. [DOSM, Compendium of Environment Statistics 2026, Table 4.1](https://www.dosm.gov.my/uploads/release-content/file_20261126094044.pdf) · [Malaysia Road Safety Plan 2022–2030](https://www.mot.gov.my/en/land/safety/road-safety-plan-2021-2030)
 
-**Safety by design.** The alarm never waits for the cloud. Classifiers only pick a label from a fixed list;
-urgency and advice come from our own tables, never generated text. Kopilot says "possible" and "may", never
-diagnoses. An alert can't be silenced by ending the trip.
+The fatigue evidence is more specific. A Malaysian Institute of Road Safety Research study of heavy-vehicle drivers on expressways identified insufficient rest breaks, long driving hours, and heavy traffic among the most frequently reported factors. This informs our focus on trip duration and rest. The study sampled heavy-vehicle drivers, so its results cannot establish how common fatigue is among Malaysian private-car drivers. [MIROS, *Fatigue Among Heavy Vehicle Drivers on Expressway*](https://ijrs.my/journal/article/view/85)
 
-## Why it's new
+| Malaysian use case | How KopiLot fits |
+| --- | --- |
+| **Long expressway trips, including balik kampung** | A short readiness check covers sleep, hours awake, alertness, and trip length. If the driver is tired, the agent can suggest stopping at an R&R. PLUS operates rest and service areas and lay-bys across its network. [PLUS facilities](https://www.plus.com.my/our-facilities/) |
+| **English and Bahasa Melayu in the same vehicle** | Agora speech recognition is configured for both languages. The board and built-in spoken alerts can switch to Bahasa Melayu, Malaysia's national and official language. The browser interface is in English. [MyGovernment](https://www.malaysia.gov.my/en/government/kenali-malaysia/bahasa-rasmi) |
+| **Drivers bringing their own car** | The prototype uses an external display and camera without a vehicle-bus connection or factory integration. JPJ reports **16.1 million cumulative car-category registrations since 2000** through October 2026, including MPVs, jeeps, and trucks. This measures registrations rather than active vehicles or addressable customers. [JPJ registration dashboard](https://data.gov.my/dashboard/vehicle-registrations/car) |
+| **Trips with intermittent mobile data** | Eye analysis, the laptop alarm, and trip state run locally. The board works over the local network. Voice depends on internet access, with a physical board tap available to acknowledge alerts while the local link is working. |
 
-| Exists today | Gap Kopilot fills |
-|---|---|
-| Fleet driver monitoring (Seeing Machines, Nauto, Samsara): camera alerts, for truck fleets | For ordinary drivers, low cost, and it **talks with** the driver instead of beeping |
-| Engine-sound apps (Škoda Sound Analyser: ~10 patterns, Škoda only; EngineEar AI) | In the car, combined with **vibration** (research shows fusing both helps) and the trip |
-| Drive-through inspection gates (UVeye, ProovStation) | A guided walkaround with one small device |
+**First audience to test:** private-car drivers who regularly take long interstate trips, with a passenger or a parked operator running the laptop during the pilot. A consumer version would need to remove the laptop, test fit across vehicles, and measure installation time, reliability, willingness to pay, and bilingual speech performance.
 
-One device that watches the driver, checks the car and explains both by voice, in English or Bahasa Melayu.
+## What KopiLot does
+
+| Stage | Driver experience |
+| --- | --- |
+| **Before driving** | Answer four readiness questions by voice or in the browser. A parked walkaround guides the driver through four tyre positions, a dashboard warning-light scan, and an experimental engine sound and vibration check. |
+| **During the trip** | When prolonged eye closure triggers a microsleep alert, the laptop sounds an alarm, the ESP-Mosaico flashes and buzzes, and the Agora agent asks if the driver is OK. Say “I'm OK” or tap the board. If nobody acknowledges the alert within 10 seconds, KopiLot simulates a message to the emergency contact. |
+| **When a warning light appears** | While parked, hold the symbol up to the camera. Car Check matches one of six supported symbols and explains the possible issue, urgency, and next action. Unreadable images get a retry prompt. |
+| **After the trip** | See the duration, fatigue alerts, microsleeps, vehicle checks, and detected harsh-braking events. |
+
+**What makes it distinct:** the camera detects a change, the board makes it visible and tactile, and the conversation can act on real trip state. The same board, voice tools, and browser share progress, so a walkaround started by voice continues on the physical device or in the browser.
 
 ## Architecture
 
-```
- ESP-Mosaico (Mosaico Claw + Lua)                          Laptop (FastAPI, uvicorn)
- ┌──────────────────────────────────────┐  GET /shot /imu    ┌───────────────────────────────────┐
- │ buckl_probe.lua  camera, IMU, mic     │  /button /listen   │ webcam → MediaPipe → EyeEngine    │
- │                  spectrum, buzz       │ ◀───────────────── │ alarm, countdown, journey          │
- │ buckl_screen.lua 480×480 screen, tap, │  POST /screen      │ Car Check, Car Walkaround          │
- │                  flash, NO LINK       │ ◀───────────────── │ Agora Agents SDK (start, speak)    │
- └──────────────────────────────────────┘                    └──────────────▲────────────────────┘
-          phone hotspot (venue Wi-Fi blocks device-to-device)               │ tools over HTTPS tunnel
-                                                                             │ (cloudflared, token)
- Driver ◀── voice (Agora RTC, laptop mic + speaker) ──▶ Agora Conversational AI agent (ASR → LLM → TTS)
-```
+~~~mermaid
+flowchart LR
+    subgraph Local["In the vehicle"]
+        C["Laptop webcam"] --> E["MediaPipe Face Landmarker / EyeEngine"]
+        E --> F["FastAPI / trip state and countdown"]
+        F --> A["Browser alarm and Drive Watch"]
+        F -->|"Screen state"| B["ESP-Mosaico / display, buzz, touch"]
+        B -->|"Tap, IMU, camera and sound spectrum"| F
+        F <--> V["Car Check and walkaround / fixed urgency tables"]
+        UI["Browser controls"] <--> F
+    end
+    F -->|"Start agent and speak first"| G["Agora Conversational AI"]
+    G <-->|"RTC audio via laptop mic and speaker"| UI
+    G -->|"Authenticated tool calls over HTTPS"| F
+    V -.->|"Optional still-image classification"| M["Configured vision provider"]
+~~~
 
-**Agora at the centre.** The backend starts an Agora Conversational AI agent with the Agents SDK; the laptop
-joins the RTC channel as the voice device. Kopilot makes the agent speak first on safety events
-(`session.say`, priority INTERRUPT), and the agent calls **15 custom tools** over the tunnel: pre-drive
-scoring, start/end trip, driver state, trip context, cancel alert, Car Check, and the five walkaround steps.
-English-only mode uses Deepgram nova-3; English + Malay uses Agora's own ARES recogniser. TTS: MiniMax.
-LLM: Agora-managed gpt-4o-mini.
+- **Sensing and alerts.** MediaPipe processes driver frames on the laptop. EyeEngine uses eye closure duration, a PERCLOS-style measure, and yawns. The browser alarm requires audio to be enabled once. The board Lua jobs handle display, vibration, taps, and a **NO LINK** warning when updates stop.
+- **Conversation.** The Agents SDK starts an Agora agent, and the dashboard joins RTC using the laptop microphone and speaker. The agent can speak first on safety events and call authenticated tools to read trip context, record readiness answers, guide a walkaround, and acknowledge alerts. The default bilingual configuration uses Agora ARES ASR, Agora-managed gpt-4o-mini, and MiniMax TTS.
+- **Classification and advice.** The OpenCV warning-light matcher works offline in local mode. Optional vision providers classify individual stills. The service maps supported labels to a fixed urgency and advice table. The engine check uses rules over the board's microphone spectrum and IMU features.
+- **Data boundaries.** Driver-monitoring video stays on the local camera and dashboard path. Agora processes conversation audio and tool data. Optional vision providers receive a still image for a requested check. Tool calls over the tunnel require a token. Browser controls are local-only.
 
-## Run it
+[Detailed architecture](docs/BUCKL_MOSAICO_ARCHITECTURE.md) · [Board setup](#esp-mosaico-and-voice) · [Browser design](design.md)
 
-### 1. Board (ESP-Mosaico)
-1. Power on, hold **Power** → Vibe Mode → **Download** → code **100000** → install and run **Mosaico Claw**.
-2. In Claw's settings join a **phone hotspot** (2.4 GHz). The laptop must be on the same hotspot.
-3. Upload both scripts and the startup rule (Claw's web API; `BOARD` = the board's IP):
-   ```bash
-   curl -X POST -H 'Content-Type: application/json' -d '{"path":"/scripts"}' http://BOARD/api/files/mkdir
-   for f in buckl_probe buckl_screen; do
-     curl -X POST --data-binary @device/$f.lua "http://BOARD/api/files/upload?path=/scripts/$f.lua"; done
-   ```
-   Add a router rule on `startup/boot_completed` with action `run_script`, input
-   `{"path": "/nand/scripts/buckl_probe.lua", "async": true}` to `/router_rules/router_rules.json`, then
-   `curl -X POST http://BOARD/api/restart`. `buckl_probe.lua` starts `buckl_screen.lua` itself.
+## Evidence and limits
 
-| Route (`/api/lua/buckl/…`) | Does |
-|---|---|
-| `GET /shot` | saves a JPEG and returns its URL (`/lua/buckl/shot.jpg`; Claw's Lua replies can't carry binary) |
-| `GET /imu` | raw accelerometer/gyro |
-| `GET /button` | screen taps since boot (Claw owns the AI Button's GPIO 7) |
-| `POST /screen` | Kopilot's screen state → the screen job; buzzes during an alarm |
-| `GET /listen?ms=4000` | mic spectrum (32 bands) + IMU for the walkaround; live bars on screen |
-| `GET /buzz?ms=500` | test the vibration motor |
+| Evidence | What it supports |
+| --- | --- |
+| **Eye closure research** | A U.S. Department of Transportation study validated percentage of eyelid closure as an indicator of lapses in visual attention under its test conditions. KopiLot uses a related signal. Its webcam and thresholds still need validation across drivers, lighting, glasses, and camera angles. [NHTSA final report, DOT HS 808 762](https://rosap.ntl.bts.gov/view/dot/2518) |
+| **Software behavior** | The test suite exercises the alert countdown and acknowledgment, trip transitions, warning-light classification, walkaround progression, and language selection. [Test suite](tests/test_device.py) |
+| **Hardware observations** | The board camera ran at about **0.8 fps over the demo hotspot**, so eye tracking uses the laptop webcam. The board provides the physical display, touch controls, and walkaround sensors. Engine-sound thresholds still need calibration on real vehicles. |
+| **Simulation and configuration** | Starting a trip simulates vehicle movement. Emergency texts are simulated and never sent. The readiness model was trained on simulated cases. Tyre image interpretation requires an optional vision key. |
 
-Calibrate the engine-sound rules on a real car (board near the bonnet, engine running):
-`.venv/bin/python device/listen_calibrate.py http://BOARD 5`. It prints each run's features against the
-thresholds in `buckl/device/walkaround.py` and saves them to `listen_runs.jsonl`.
+KopiLot's effect on crashes and its real-road false-alert rate are unmeasured. The next validation milestone is a parked or simulator study measuring alert latency, missed detections, false alerts per hour, and acknowledgment rates in both languages. Vehicle findings are prompts for inspection. The engine check remains experimental.
 
-### 2. Laptop
-```bash
-python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt
-cp .env.example .env        # AGORA_APP_ID, AGORA_APP_CERTIFICATE, BUCKL_BOARD_URL=http://BOARD,
-                            # BUCKL_FRAME_SOURCE=webcam, tokens; optional ANTHROPIC_API_KEY for tyre photos
-cloudflared tunnel --url http://localhost:8000      # put the https URL in BUCKL_PUBLIC_URL
-.venv/bin/python -m uvicorn buckl.server:app --host 0.0.0.0 --port 8000
-```
-Open `http://localhost:8000/buckl/preflight` (all green = ready), then `/buckl/` → **Enable alarm sound** →
-**Laptop voice**. `BUCKL_LANGUAGES=en-US` switches back to English-only speech.
+## Try it
 
-## Real vs simulated
+### Laptop
 
-| Real | Simulated / limited |
-|---|---|
-| Board screen, tap, vibration, NO LINK, IMU, mic spectrum, camera | **Vehicle movement**: starting the trip counts as moving |
-| Eye-closure detection on the laptop webcam (~28 fps) | **Emergency text**: printed, never sent |
-| Agora voice, 15 tools, trip context, Malay/English config | **Board camera is ~0.8 frames/s** over a hotspot, so the eyes use the laptop webcam |
-| Car Check on the 6 symbols of our test sheet | **Engine sound check is experimental**: rule-based, thresholds not yet calibrated on a running car |
-| Walkaround flow end to end on the board | **Tyre photos are only judged with a vision key** (`ANTHROPIC_API_KEY`); otherwise "photo taken" |
-| | Readiness model trained on 30,000 simulated drivers; harsh braking = board moved by hand |
+From the repository root with Python 3.12:
 
-## Next
+~~~bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+cp .env.example .env
+~~~
 
-1. Everything on the board: sound rules and trip logic in Lua, an ESP-DL eye-state model, then Agora RTSA
-   voice on the board itself (Agent Studio device firmware; studied and backed up today, see
-   [`docs/AGORA_DEVICE_INTEGRATION_PLAN.md`](docs/AGORA_DEVICE_INTEGRATION_PLAN.md)).
-2. Calibrate the engine sound check on real cars; add a trained sound model.
-3. Real emergency SMS; Malay for the remaining English text (advice tables, NO LINK screen).
+On Windows PowerShell, activate with `.\.venv\Scripts\Activate.ps1` and copy with `Copy-Item .env.example .env`.
 
-## Code map
+Set `BUCKL_FRAME_SOURCE=webcam` in the environment file. To force offline warning-light matching, set `BUCKL_CARCHECK=local`. Then run:
 
-| Path | What |
-|---|---|
-| `device/buckl_probe.lua` | Board routes: camera, IMU, taps, screen, listen, buzz |
-| `device/buckl_screen.lua` | Board screen job: drawing, alarm flash, NO LINK, tap detection |
-| `device/listen_calibrate.py` | Engine-sound calibration on a real car |
-| `buckl/server.py` | Entry point |
-| `buckl/device/service.py` | Journey, alarm, Car Check, walkaround, trip context |
-| `buckl/device/walkaround.py` | Sound rules, tyre labels, advice tables, verdict |
-| `buckl/device/agora.py` | Agora agent (Agents SDK), prompt, 15 tool declarations, languages |
-| `buckl/device/router.py`, `screen.py` | HTTP routes, tools, board screen content |
-| `buckl/device/eyes.py`, `motion.py`, `carcheck.py`, `sensors.py` | Eye engine, motion, Car Check, board/webcam clients |
-| `buckl/core/` | Pre-drive readiness model (from the Kopilot phone app) |
-| `tests/test_device.py` | 24 tests |
+~~~bash
+python -m uvicorn buckl.server:app --host 0.0.0.0 --port 8000
+~~~
 
-More: [`docs/BUCKL_MOSAICO_ARCHITECTURE.md`](docs/BUCKL_MOSAICO_ARCHITECTURE.md) ·
-[`docs/DEMO_RUNBOOK.md`](docs/DEMO_RUNBOOK.md) · [`docs/SUBMISSION.md`](docs/SUBMISSION.md) ·
-[`docs/DEVICE_HANDOVER.md`](docs/DEVICE_HANDOVER.md)
+1. Open [Preflight](http://localhost:8000/buckl/preflight) to check the features you plan to use, then open [KopiLot](http://localhost:8000/buckl/).
+2. In **Setup**, enable alarm sound. Try **Start drive watch** or open **Car** to scan a symbol from the [printable test sheet](http://localhost:8000/buckl/carcheck-sheet). Run the demo parked or in a simulator.
 
-## Sources
-- MIROS, microsleep ≈ 20% of road crashes: [The Star, 20 Feb 2026](https://www.thestar.com.my/news/nation/2026/02/20/microsleep-accounts-for-20-of-road-accidents-says-miros)
-- Škoda Sound Analyser: [BBC Science Focus](https://www.sciencefocus.com/news/this-new-app-from-skoda-can-hear-exactly-whats-wrong-with-your-car/)
-- Audio + vibration fusion for engine faults: [arXiv 2403.11037](https://arxiv.org/html/2403.11037v1)
-- Acoustic misfire detection: [arXiv 2205.09667](https://arxiv.org/abs/2205.09667v1)
-- Fleet driver monitoring: [Samsara](https://www.samsara.com/products/cameras/drowsiness-detection), [IEEE Spectrum on Nauto](https://spectrum.ieee.org/ai-dashcam-driver-safety-nauto)
+### ESP-Mosaico and voice
 
-## Prior work
+1. Install Mosaico Claw on the board and connect it and the laptop to the same Wi-Fi network or phone hotspot. In Claw's file manager, upload [buckl_probe.lua](device/buckl_probe.lua) and [buckl_screen.lua](device/buckl_screen.lua) to the same `/scripts` directory.
+2. Run the probe from Claw using `lua --run-async --path /nand/scripts/buckl_probe.lua`. It starts the screen job. To launch it at boot, use the `startup/boot_completed` event with a `run_script` action for the same path and `async: true`.
+3. Set `BUCKL_BOARD_URL=http://BOARD_IP` and restart the laptop server. In **Setup**, confirm that ESP-Mosaico shows **Connected**.
+4. Set `BUCKL_VOICE=laptop`, `AGORA_APP_ID`, and `AGORA_APP_CERTIFICATE`. Run `cloudflared tunnel --no-autoupdate --url http://localhost:8000` and set `BUCKL_PUBLIC_URL` to the HTTPS URL. Configure separate random tool and device tokens in `.env`, restart the server, and use **Setup → Start voice**.
+5. Keep `.env` private and leave secrets out of Git. Use the HTTPS URL for the authenticated agent tools and localhost for the app.
 
-Kopilot (formerly BUCKL) started at the Dormathon hackathon (24 h, 4 people) as a phone app; the pre-drive readiness model and
-eye-engine thresholds come from it. The ESP-Mosaico build, Car Check, Car Walkaround, Agora voice and tools,
-and Bahasa Melayu support are new for this event.
+~~~bash
+python -m pytest tests -q
+~~~
+
+## Repository map
+
+| Path | Role |
+| --- | --- |
+| [buckl/server.py](buckl/server.py) and [router.py](buckl/device/router.py) | FastAPI entry point, local UI routes, and authenticated agent tools |
+| [service.py](buckl/device/service.py) and [eyes.py](buckl/device/eyes.py) | Trip state, eye analysis, alarm countdown, and device coordination |
+| [carcheck.py](buckl/device/carcheck.py) and [walkaround.py](buckl/device/walkaround.py) | Classifiers, supported labels, and fixed advice |
+| [agora.py](buckl/device/agora.py) | Agent startup, RTC configuration, prompt, tool declarations, and languages |
+| [dashboard.html](buckl/device/dashboard.html) | Mobile-first browser UI |
+| [device/](device/) | ESP-Mosaico Lua jobs, board setup, and engine-sound calibration |
+
+KopiLot began as a phone prototype at Dormathon under the name BUCKL. The readiness and eye engine came from that prototype. This build adds ESP-Mosaico integration, Agora voice and tools, bilingual alerts, and vehicle checks.

@@ -1,4 +1,4 @@
-# Kopilot: System Architecture
+# KopiLot System Architecture
 
 *Eyes on you. Eyes on your car.* Physical AI Hackathon Malaysia 2026 · Track: **Social Impact**
 
@@ -12,14 +12,16 @@
 
 ## 1. Design principles
 
-1. **The safety path never waits for the cloud.** Microsleep detection and the alarm run locally. Agora and AWS add conversation and explanation, but the alarm fires even when the network is slow or down.
-2. **Face video never leaves the car.** Eye-closure analysis runs locally (MediaPipe). Only events (`microsleep`, `harsh_brake`, `mode=car_check`) and the single Car Check photo are sent to the cloud.
+1. **The safety path never waits for the cloud.** Microsleep detection and the alarm run locally. Agora handles conversation. The laptop alarm can run without internet access after the user enables browser audio. The physical display and buzz rely on the local board connection.
+2. **Face video never leaves the car.** Eye-closure analysis runs locally (MediaPipe). Agora receives conversation audio and tool data. A configured vision provider receives stills for requested warning-light or tyre checks.
 3. **The LLM classifies and talks. It never decides urgency.** For Car Check and the Car Walkaround, the classifier (offline matcher, sound rules, or an optional vision model) returns exactly one label from a fixed list. Urgency and advice come from our own table in code, not from generated text.
 4. **One device, two modes, switched physically.** Mounted and facing the driver = Driver Watch. Camera flipped or AI Button pressed = Car Check. The IMU confirms the switch.
 
 ---
 
-## 2. Today's build (as running, 28 Nov 14:15)
+## 2. Hackathon build
+
+The local FastAPI app serves the mobile dashboard, handles the alarm and countdown, and shares state across browser, board, and Agora actions. The browser can run the walkaround and choose the language for board messages and built-in spoken alerts. These browser routes use the local-only guard. Agora uses separate token-authenticated tool routes.
 
 ```mermaid
 flowchart LR
@@ -123,15 +125,9 @@ Bedrock LLM block (shape only; **unverified**: copy the exact fields from the Ag
 
 ## 5. AWS services
 
-### Used today
+### Optional prototype configuration
 
-| Service | Use | Notes |
-|---|---|---|
-| **Amazon Bedrock**: Claude Haiku 4.5 | LLM behind the Agora agent (fast replies and tool calling) | Called by Agora through the Bedrock vendor |
-| **Amazon Bedrock**: Claude vision model | Car Check: one image → one label | Called from FastAPI with the Converse API (boto3), image bytes + constrained prompt |
-| **AWS IAM** | One hackathon-only user with only `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream` | Keys in `.env` (gitignored); deleted after the event |
-
-Region: **ap-southeast-1 (Singapore)**, the nearest Region with in-Region Claude access. The Malaysia Region (ap-southeast-5) reaches Claude only through global cross-Region inference, which may process data outside Malaysia. This is a PDPA consideration for production.
+The default demo uses Agora-managed gpt-4o-mini for conversation and can run Car Check with the local OpenCV matcher. The code also supports an optional Bedrock LLM and an optional Bedrock vision classifier. Tyre image interpretation uses a separately configured Anthropic classifier. See the configuration template for the relevant variable names.
 
 ### Target production architecture (not built today)
 
@@ -187,7 +183,7 @@ What changes from today:
 |---|---|---|
 | Face video | Laptop/device memory only | Not stored, never uploaded |
 | Driver state and events | Backend (today), DynamoDB (target) | Per trip |
-| Car Check photo | Bedrock for one classification | Not stored today; short S3 retention in target |
+| Car Check and tyre stills | Local matcher for supported warning lights, or the configured vision provider for image classification | Short S3 retention is a production proposal |
 | Voice | Agora RTC + ASR | Not stored by us |
 | Emergency contacts | Not used today (SMS simulated) | Registered by the driver in the target design |
 
@@ -245,7 +241,7 @@ What changes from today:
 | `buckl/server.py` | Entry point: standalone demo API + device loop |
 | `buckl/device/eyes.py` | EyeEngine (Python port of `apps/web/src/eyewatch/engine.ts`) |
 | `buckl/device/motion.py` | Mode switch and harsh brake from the IMU |
-| `buckl/device/carcheck.py` | Bedrock vision classification + fixed advice table |
+| `buckl/device/carcheck.py` | OpenCV warning-light matcher, optional vision providers, and fixed advice table |
 | `buckl/device/agora.py` | `/speak` client, system prompt, tool declarations |
 | `buckl/device/service.py` | Loops, alarm, countdown, events |
 | `buckl/device/router.py` + `dashboard.html` | `/buckl/` page and agent tool endpoints |
