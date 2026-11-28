@@ -279,7 +279,6 @@ class BucklService:
                 self.fps, count, started = count * 1000 / (now_ms() - started), 0, now_ms()
 
     def _imu_loop(self):
-        tick = 0
         while not self._stop.is_set():
             try:
                 self.on_imu(self.board.imu(), now_ms())
@@ -288,16 +287,21 @@ class BucklService:
             except Exception as error:
                 self.errors['imu'] = str(error)[:200]
                 time.sleep(.5)
-            tick += 1
-            if tick % 4 == 0:
-                try:
-                    presses = self.board.button_presses()
-                    if presses is not None:
-                        self.on_button(presses)
-                    self.errors['button'] = '' if presses is not None else 'AI Button not available on board'
-                except Exception as error:
-                    self.errors['button'] = str(error)[:200]
             time.sleep(.05)
+
+    def _button_loop(self):
+        """Own loop at ~10/s: on Claw the 'AI button' is a screen tap, sampled per poll, so a slow
+        poll (it used to share the IMU loop, ~1/s over a hotspot) misses short taps."""
+        while not self._stop.is_set():
+            try:
+                presses = self.board.button_presses()
+                if presses is not None:
+                    self.on_button(presses)
+                self.errors['button'] = '' if presses is not None else 'AI Button not available on board'
+            except Exception as error:
+                self.errors['button'] = str(error)[:200]
+                time.sleep(.5)
+            time.sleep(.1)
 
     def _screen_loop(self):
         """Plan C (board on Mosaico Claw): push the screen JSON to the board's Lua /screen route.
@@ -321,7 +325,7 @@ class BucklService:
     def start(self):
         if self._threads:
             return
-        targets = [self._frame_loop] + ([self._imu_loop] if self.board.configured else [])
+        targets = [self._frame_loop] + ([self._imu_loop, self._button_loop] if self.board.configured else [])
         if self.board.configured and hasattr(self.board, 'show'):
             targets.append(self._screen_loop)
         self._threads = [threading.Thread(target=t, daemon=True) for t in targets]

@@ -17,26 +17,26 @@ def screen_for(s, car=None):
     base = {'phase': phase, 'alarm': False, 'countdown': None, 'perclos': s['perclos'], 'fps': s['fps']}
     if s['mode'] != 'car_check' and phase == 'predrive':
         return base | {'state': 'predrive', 'title': 'PRE-DRIVE CHECK', 'color': '#0A9DFF',
-                       'line': "Answer BUCKL's 4 questions", 'hint': 'AI: skip & start'}
+                       'line': "Answer BUCKL's 4 questions", 'hint': 'Tap: skip & start'}
     if s['mode'] != 'car_check' and phase == 'ready':
         level = (s.get('predrive') or {}).get('level', 'safe')
         title, colour = VERDICT.get(level, VERDICT['safe'])
         return base | {'state': 'ready', 'title': title, 'color': colour, 'level': level,
-                       'line': ((s.get('predrive') or {}).get('plan') or '')[:60], 'hint': 'AI: start trip'}
+                       'line': ((s.get('predrive') or {}).get('plan') or '')[:60], 'hint': 'Tap: start trip'}
     if s['mode'] != 'car_check' and phase == 'summary':
         m = s.get('summary') or {}
         return base | {'state': 'summary', 'title': 'TRIP DONE', 'color': '#6C5CFF',
-                       'line': f"{m.get('minutes', 0)} min · {m.get('alerts', 0)} alerts", 'hint': 'AI: new trip',
+                       'line': f"{m.get('minutes', 0)} min · {m.get('alerts', 0)} alerts", 'hint': 'Tap: new trip',
                        'verdict': m.get('verdict', '')}
     key = 'car_check' if s['mode'] == 'car_check' else 'alarm' if s['alarm'] else s['driver_state']
     title, colour = SCREEN.get(key, (key.upper(), '#64748B'))
     countdown = None if s['countdown_seconds'] is None else int(-(-s['countdown_seconds'] // 1))
     if countdown is not None:
-        line = f'Say "I am OK" or press AI ({countdown}s)'
+        line = f'Say "I am OK" or tap the screen ({countdown}s)'
     elif s['emergency_sms']:
         line = 'Contact alerted (demo). Pull over.'
     elif key == 'car_check':
-        line = 'Show the warning light, press AI'
+        line = 'Show the warning light, tap screen'
     elif key == 'tired':
         line = 'Take a 15-min break soon'
     elif key == 'lost':
@@ -44,7 +44,7 @@ def screen_for(s, car=None):
     else:
         line = 'Driving' if s['moving'] else 'Parked'
     out = base | {'state': key, 'title': title, 'line': line, 'color': colour, 'alarm': bool(s['alarm']),
-                  'countdown': countdown, 'hint': 'AI: I am OK' if countdown is not None or s['alarm'] else 'AI: Car Check'}
+                  'countdown': countdown, 'hint': 'Tap: I am OK' if countdown is not None or s['alarm'] else 'Tap: Car Check'}
     if car and car.get('label') and car.get('at'):
         out['car'] = {'title': car.get('title') or 'Unreadable', 'urgency': car.get('urgency_label', ''),
                       'advice': (car.get('advice') or '')[:120], 'at': car['at']}

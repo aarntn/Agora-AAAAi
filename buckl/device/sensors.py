@@ -25,10 +25,20 @@ class Board:
         return response
 
     def shot(self) -> bytes:
+        # Claw's Lua callbacks can't send binary (body is cut at the first 0x00), so /shot saves
+        # the frame and returns {"ok": true, "url": "/lua/buckl/shot.jpg"}; the file is static.
         response = self._get('/shot')
-        if not response.content.startswith(b'\xff\xd8'):
-            raise RuntimeError('Board did not return a JPEG: ' + response.text[:200])
-        return response.content
+        content = response.content
+        if not content.startswith(b'\xff\xd8'):
+            data = response.json() if content.startswith(b'{') else {}
+            if not data.get('ok') or not data.get('url'):
+                raise RuntimeError('Board did not return a JPEG: ' + response.text[:200])
+            image = self.http.get(f"{self.base}{data['url']}")
+            image.raise_for_status()
+            content = image.content
+            if not content.startswith(b'\xff\xd8'):
+                raise RuntimeError('Board file is not a JPEG')
+        return content
 
     def imu(self):
         accel = self._get('/imu').json()['accel']

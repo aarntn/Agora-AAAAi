@@ -228,7 +228,7 @@ def test_driver_journey_on_the_board(monkeypatch):
     for t in range(2000, 4000, 66):
         service.on_frame(b'x', t)
     s = screen()
-    assert s['state'] == 'alarm' and s['countdown'] is not None and s['hint'] == 'AI: I am OK'
+    assert s['state'] == 'alarm' and s['countdown'] is not None and s['hint'] == 'Tap: I am OK'
     # a misheard "we've arrived" must not silence the alarm
     refused = client.post('/buckl/tools/endTrip', headers=tool).json()
     assert refused['ended'] is False and refused['reason'] == 'alert_active' and screen()['state'] == 'alarm'
