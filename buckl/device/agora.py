@@ -220,7 +220,8 @@ SYSTEM_PROMPT = (
     "talk. Tools return English text: when replying in Bahasa Melayu, translate it faithfully and simply, adding "
     "nothing and keeping every number. Understand Malay answers to the pre-drive questions, for example 'tidur "
     "lima jam' is 5 hours slept, 'okay je' is ok, 'mengantuk sikit' is a bit tired, 'sangat mengantuk' is very "
-    "tired, 'jalan jauh' or 'balik kampung' is usually over 2 hours, and map them to the tool's English values. "
+    "tired, 'jalan jauh' or 'balik kampung' is usually over 2 hours, and map them to the tool's English values. When the driver starts speaking Malay, call setDriverLanguage "
+    "with ms (and en when they switch back) so BUCKL's own alert lines match. "
     "'Saya okay' or 'saya tak apa-apa' after an alert means they are fine: call cancelAlert. 'Jom' or 'jom "
     "gerak' means ready to go; 'dah sampai' means arrived. "
     # -- hard rules
@@ -298,6 +299,10 @@ def tools(base_url: str, token: str) -> list[dict]:
         tool('getTripContext', "This driver's situation: phase, minutes driven, local Malaysia time, whether it "
              'is a high-risk hour, alerts this trip, minutes since the last alert, whether a break is due, and the '
              'pre-drive answers (hours slept and awake, how alert, trip length) and plan.'),
+        tool('setDriverLanguage', "Set the language of BUCKL's own spoken alerts to the driver's language: ms for "
+             'Bahasa Melayu, en for English. Call it when the driver starts speaking a different language.',
+             method='POST', required=('language',),
+             properties={'language': {'type': 'string', 'enum': ['en', 'ms']}}, body={'language': '{{args.language}}'}),
         tool('startWalkaround', 'Start the pre-trip Car Walkaround: 4 tyre photos, the dashboard, then the engine '
              'sound. Only when parked.', method='POST', body={}),
         tool('checkTyre', 'Photograph one tyre with the board camera and check it. Ask the driver to hold the board '

@@ -38,7 +38,7 @@ voice. The laptop is the brain: keep it out of the shot, or in a corner, never a
 | 7 | 1:10 | Driver: "Saya okay" (or taps the screen) | BUCKL: OK, and suggests a break at the next R&R | back to green |
 | 8 | 1:22 | Hold a warning-light card to the camera: "What's this light?" | Board reads the advice | CAR CHECK → result |
 | 9 | 1:37 | "Dah sampai." | Trip summary read aloud | purple TRIP DONE |
-| 10 | 1:45 | Architecture slide | Voice-over: Agora agent + 14 tools, board = screen/tap/buzz/mic/IMU, laptop = eyes; simulated: movement, SMS; engine sound check experimental | |
+| 10 | 1:45 | Architecture slide | Voice-over: Agora agent + 15 tools, board = screen/tap/buzz/mic/IMU, laptop = eyes; simulated: movement, SMS; engine sound check experimental | |
 
 **Optional extra takes (safety net):** at shot 6 say nothing for 10 s → "I have alerted your emergency
 contact" (simulated, say so). **NO LINK:** stop the laptop server → board goes grey and buzzes once.

@@ -43,7 +43,7 @@ interface: its 480×480 screen shows BUCKL's state, a tap answers alerts, its mo
 
 **Agora at the centre.** Agora Conversational AI is the driver's whole interface. The backend starts the agent
 with the Agora Agents SDK and the laptop joins the RTC channel as the voice device. BUCKL makes the agent speak
-first on safety events, and the agent calls **14 custom tools** over an HTTPS tunnel: pre-drive scoring, start
+first on safety events, and the agent calls **15 custom tools** over an HTTPS tunnel: pre-drive scoring, start
 and end trip, driver state, trip context, cancel alert, Car Check and the five walkaround steps. For Bahasa
 Melayu and mixed speech we use Agora's own ARES recogniser with en-US + ms-MY turn detection. We also studied,
 backed up and built the toolchain for the Agent Studio on-device firmware (voice directly on the board): next.

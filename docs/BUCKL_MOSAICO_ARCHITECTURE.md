@@ -32,7 +32,7 @@ flowchart LR
       CAM["Webcam -> MediaPipe Face Landmarker<br/>EyeEngine: alert / tired / microsleep"]
       SVC["Journey, alarm, countdown,<br/>trip context"]
       CC["Car Check (offline matcher)<br/>Car Walkaround (tyres, dashboard,<br/>engine sound + vibration rules)"]
-      API["Agent tools API (14 tools)"]
+      API["Agent tools API (15 tools)"]
       WEB["Dashboard page<br/>Agora Web SDK: laptop mic + speaker"]
     end
   end
@@ -62,8 +62,8 @@ flowchart LR
 | Journey + alarm | Laptop | Pre-drive → ready → driving → summary; local alarm and 10 s countdown independent of Agora | Unit-tested |
 | Car Check | Laptop, offline OpenCV matcher (vision model optional) | One of 6 warning symbols or "try again"; our ADVICE table sets urgency | Unit-tested |
 | Car Walkaround | Laptop + board | 4 tyre photos (judged by Claude only with `ANTHROPIC_API_KEY`), dashboard via Car Check, engine sound + vibration → fixed labels (normal, squeal, knocking, rough running, too quiet) → fixed advice → worst-urgency verdict | On the board via the tunnel; **sound rules experimental, uncalibrated** |
-| Agora agent | Agora Cloud via the **Agora Agents SDK** | Speaks first on events, runs the conversation, calls 14 tools; prompt holds drowsy-driving and Malaysia guidance; `BUCKL_LANGUAGES=en-US,ms-MY` uses Agora ARES ASR | Starts on Agora (RUNNING, both language modes) |
-| Tools API via HTTPS tunnel | Laptop (cloudflared) | `getDriverState`, `getTripContext`, `cancelAlert`, `startCarCheck`, `reportWarningLight`, `getCarCheck`, `submitPredriveAnswers`, `startTrip`, `endTrip`, `startWalkaround`, `checkTyre`, `checkDashboard`, `listenEngine`, `getWalkaround` | Live through the tunnel |
+| Agora agent | Agora Cloud via the **Agora Agents SDK** | Speaks first on events, runs the conversation, calls 15 tools; prompt holds drowsy-driving and Malaysia guidance; `BUCKL_LANGUAGES=en-US,ms-MY` uses Agora ARES ASR | Starts on Agora (RUNNING, both language modes) |
+| Tools API via HTTPS tunnel | Laptop (cloudflared) | `getDriverState`, `getTripContext`, `setDriverLanguage`, `cancelAlert`, `startCarCheck`, `reportWarningLight`, `getCarCheck`, `submitPredriveAnswers`, `startTrip`, `endTrip`, `startWalkaround`, `checkTyre`, `checkDashboard`, `listenEngine`, `getWalkaround` | Live through the tunnel |
 | Network | Phone hotspot | Venue Wi-Fi isolates clients (board and laptop could not reach each other) | Working |
 
 **Why voice runs on the laptop and not on the board:** per the workshop setup, the laptop acts as the voice device. Running Agora voice on the board needs a firmware (`mybot-esp32s31`) that replaces Mosaico firmware and stops the camera and IMU scripts. We have one board, so this is future work.

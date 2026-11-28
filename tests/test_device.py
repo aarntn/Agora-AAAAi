@@ -159,7 +159,7 @@ def test_voice_agent_join_config_has_tools_and_prompt(monkeypatch):
     agent = voice.build_agent(tool_list)
     assert agent.advanced_features.enable_tools is True
     names = [t['function']['name'] for t in llm['tools']]
-    assert names == ['getDriverState', 'cancelAlert', 'startCarCheck', 'reportWarningLight', 'getCarCheck', 'getTripContext', 'startWalkaround', 'checkTyre', 'checkDashboard', 'listenEngine', 'getWalkaround', 'startTrip', 'endTrip', 'submitPredriveAnswers']
+    assert names == ['getDriverState', 'cancelAlert', 'startCarCheck', 'reportWarningLight', 'getCarCheck', 'getTripContext', 'setDriverLanguage', 'startWalkaround', 'checkTyre', 'checkDashboard', 'listenEngine', 'getWalkaround', 'startTrip', 'endTrip', 'submitPredriveAnswers']
     assert llm['system_messages'][0]['content'] == SYSTEM_PROMPT
     assert not voice.speak('hello')   # not started: returns False, never raises
 
@@ -510,3 +510,27 @@ def test_car_walkaround_by_tool_and_by_tap(monkeypatch):
     s = screen_for(service.state())
     assert s['title'] == 'CAR CHECKED' and s['color'] == '#FF4D5E' and s['hint'] == 'Tap: start trip'
     assert service.press_button()['action'] == 'start_trip'
+
+
+def test_buckl_speaks_its_own_alerts_in_the_drivers_language(monkeypatch):
+    """setDriverLanguage ms -> the microsleep alert is spoken in Bahasa Melayu; en switches back."""
+    monkeypatch.setenv('BUCKL_TOOL_TOKEN', 'tool')
+    monkeypatch.setenv('BUCKL_NO_AUTOSTART', '1')
+    from buckl.server import create_app as create_buckl_app
+    service, face = make_service()
+    client = TestClient(create_buckl_app(service))
+    tool = {'X-BUCKL-Token': 'tool'}
+    assert client.post('/buckl/tools/setDriverLanguage', json={'language': 'ms'}).status_code == 401
+    assert client.post('/buckl/tools/setDriverLanguage', headers=tool, json={'language': 'ms'}).json() == {'language': 'ms'}
+    assert client.get('/buckl/tools/getTripContext', headers=tool).json()['driver_language'] == 'ms'
+    service.moving = True
+    for t in range(0, 2000, 66):
+        service.on_frame(b'x', t)
+    face.closed = True
+    for t in range(2000, 4000, 66):
+        service.on_frame(b'x', t)
+    import time
+    time.sleep(.1)                                   # say() runs in a thread
+    assert any(line.startswith('Anda tutup mata') for line in service.speaker.said)
+    service.set_language('en')
+    assert service.line('go') == "Let's go. I'll keep an eye on you."

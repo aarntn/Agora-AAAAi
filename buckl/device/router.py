@@ -331,6 +331,14 @@ def build_router(service) -> APIRouter:
         check(x_buckl_token)
         return service.walkaround_report()
 
+    @router.post('/tools/setDriverLanguage')
+    async def set_driver_language(request: Request, x_buckl_token: str | None = Header(default=None)):
+        check(x_buckl_token)
+        if int(request.headers.get('content-length') or 0) > 256:
+            raise HTTPException(413, 'Too large')
+        body = await request.json()
+        return service.set_language(str(body.get('language', 'en'))[:16])
+
     @router.get('/tools/getTripContext')
     def get_trip_context(x_buckl_token: str | None = Header(default=None)):
         check(x_buckl_token)

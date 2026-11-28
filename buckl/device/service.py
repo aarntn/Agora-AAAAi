@@ -21,6 +21,32 @@ def now_ms():
     return time.monotonic() * 1000
 
 
+# Lines BUCKL speaks by itself (not via the LLM), in the driver's language. The agent switches it with the
+# setDriverLanguage tool when the driver speaks Malay or English. Tool advice tables stay English.
+LINES = {
+    'microsleep': {'en': 'You closed your eyes for {n} seconds. Are you OK? Say I am OK, or I will alert your '
+                         'emergency contact.',
+                   'ms': 'Anda tutup mata selama {n} saat. Anda okay? Cakap saya okay, atau saya akan hubungi '
+                         'kenalan kecemasan anda.'},
+    'tired': {'en': 'You look tired. Take a 15-minute break at the next safe stop.',
+              'ms': 'Anda nampak mengantuk. Berehat 15 minit di tempat berhenti yang selamat seterusnya.'},
+    'emergency': {'en': 'I could not hear you, so I have alerted your emergency contact. Pull over when it is safe.',
+                  'ms': 'Saya tidak dengar jawapan anda, jadi saya sudah maklumkan kenalan kecemasan anda. '
+                        'Berhenti di tepi apabila selamat.'},
+    'go': {'en': "Let's go. I'll keep an eye on you.", 'ms': 'Jom. Saya akan perhatikan anda.'},
+    'new_trip': {'en': 'New trip. Before we drive: how many hours did you sleep last night?',
+                 'ms': 'Perjalanan baru. Sebelum memandu: berapa jam anda tidur malam tadi?'},
+    'hard_stop': {'en': 'That was a hard stop. Keep a safe distance.',
+                  'ms': 'Tadi brek mengejut. Jaga jarak yang selamat.'},
+    'car_check_mode': {'en': 'Car Check. Point the camera at the warning light and tap the screen.',
+                       'ms': 'Semakan kereta. Halakan kamera ke lampu amaran dan sentuh skrin.'},
+    'walk_done': {'en': 'Walkaround done. {verdict}', 'ms': 'Pemeriksaan kereta selesai. {verdict}'},
+}
+WALK_VERDICT_MS = {'ok': 'Semua nampak baik.', 'monitor': 'Kebanyakannya baik; ada yang perlu disemak semula.',
+                   'soon': 'Pandu perlahan dan buat pemeriksaan di bengkel tidak lama lagi.',
+                   'stop': 'Jangan memandu sehingga ini diperiksa.'}
+
+
 class BucklService:
     def __init__(self, board, face=None, speaker=None, classifier=None, frame_source=None, announce=print):
         self.board, self.face = board, face
@@ -50,6 +76,7 @@ class BucklService:
         self.summary: dict | None = None
         # Car Walkaround (pre-trip): tyres (photos), dashboard (Car Check), engine (sound + vibration)
         self.walkaround: dict | None = None
+        self.lang = 'en'                             # language of BUCKL's own spoken lines: en | ms
         self.tyre_classifier = wa.TyreClassifier()
         self.board_seen = {'screen': 0.0, 'button': 0.0, 'frame': 0.0, 'imu': 0.0}   # last ESP-Mosaico requests
         self._stop = threading.Event()
@@ -63,6 +90,13 @@ class BucklService:
             self.trip_counts[kind] = self.trip_counts.get(kind, 0) + 1
         self.announce(f'[BUCKL] {kind} {extra or ""}')
         return event
+
+    def line(self, key, **values):
+        return LINES[key].get(self.lang, LINES[key]['en']).format(**values)
+
+    def set_language(self, language):
+        self.lang = 'ms' if str(language).lower().startswith(('ms', 'malay', 'bm', 'bahasa')) else 'en'
+        return {'language': self.lang}
 
     def say(self, text):
         threading.Thread(target=self.speaker.speak, args=(text,), daemon=True).start()
@@ -79,11 +113,10 @@ class BucklService:
             if snap.alarm and self.countdown_until is None and not self.emergency_sent:
                 self.countdown_until = t + COUNTDOWN_S * 1000
                 self._event('microsleep', closed_seconds=round(snap.closed_seconds, 1))
-                self.say(f'You closed your eyes for {snap.closed_seconds:.0f} seconds. Are you OK? '
-                         'Say I am OK, or I will alert your emergency contact.')
+                self.say(self.line('microsleep', n=f'{snap.closed_seconds:.0f}'))
             elif snap.state == 'tired' and self._last_state != 'tired':
                 self._event('tired', perclos=round(snap.perclos, 2))
-                self.say('You look tired. Take a 15-minute break at the next safe stop.')
+                self.say(self.line('tired'))
             self._last_state = snap.state
             self._tick_countdown(t)
 
@@ -93,7 +126,7 @@ class BucklService:
             self.countdown_until = None
             # SIMULATED, exactly like the standalone demo: nothing leaves the machine.
             self._event('emergency_sms_simulated', to='demo emergency contact')
-            self.say('I could not hear you, so I have alerted your emergency contact. Pull over when it is safe.')
+            self.say(self.line('emergency'))
 
     def cancel_alert(self):
         with self.lock:
@@ -164,10 +197,10 @@ class BucklService:
             threading.Thread(target=target, daemon=True).start()
             return {'action': f'walkaround_{step}'}
         if s['phase'] in ('predrive', 'ready'):
-            self.say("Let's go. I'll keep an eye on you.")
+            self.say(self.line('go'))
             return {'action': 'start_trip'} | self.start_trip()
         if s['phase'] == 'summary':
-            self.say('New trip. Before we drive: how many hours did you sleep last night?')
+            self.say(self.line('new_trip'))
             return {'action': 'new_trip'} | self.new_trip()
         if s['alarm'] or s['countdown_seconds'] is not None or s['emergency_sms']:
             return {'action': 'ok'} | self.cancel_alert()
@@ -180,7 +213,8 @@ class BucklService:
         self.say(f"{where + ': ' if where else ''}{finding.get('title', '')}. {finding.get('advice', '')}".strip())
         if self.walkaround and self.walkaround['step'] == 'done':
             summary = wa.summarise(self.walkaround)
-            self.say(f"Walkaround done. {summary['verdict']}")
+            verdict = WALK_VERDICT_MS[summary['level']] if self.lang == 'ms' else summary['verdict']
+            self.say(self.line('walk_done', verdict=verdict))
 
     def board_status(self):
         now = time.time()
@@ -200,10 +234,10 @@ class BucklService:
         for kind in self.motion.update(t, accel):
             if kind == 'harsh_brake':
                 self._event('harsh_brake')
-                self.say('That was a hard stop. Keep a safe distance.')
+                self.say(self.line('hard_stop'))
             elif kind == 'lifted':
                 self._event('mode', mode='car_check')
-                self.say('Car Check. Point the camera at the warning light and press the AI button.')
+                self.say(self.line('car_check_mode'))
             elif kind == 'mounted':
                 self._event('mode', mode='driver_watch')
 
@@ -357,6 +391,7 @@ class BucklService:
             'predrive_plan': predrive.get('plan'),
             'driver_state': self.eyes.snapshot.state,
             'alarm': bool(self.eyes.snapshot.alarm or self.countdown_until is not None),
+            'driver_language': self.lang,
         }
 
     def state(self):
