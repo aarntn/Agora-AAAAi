@@ -49,3 +49,7 @@ Drive Watch plots the last 12 seconds of measured eye closure. Missing face samp
 ## Walkaround and alert language
 
 Car includes a parked walkaround for four tyres, a dashboard warning light, and the board's engine-sound check. The panel shares progress and findings with the board and voice agent. Setup offers English and Bahasa Melayu for board and spoken alerts. The browser interface is in English.
+
+## Car Check home
+
+The Car tab uses the Dormathon Car Check home and listening flow as references. It opens separate warning-light, tyre-photo, and experimental engine-sound checks. Standalone tyre and engine checks leave guided walkaround progress unchanged. Engine listening uses the board's mic and IMU; tyre inspection uses a still photo. [Car Check](https://www.figma.com/design/YQotwkLvWP68ht9GzTbpf0/Dormathon?node-id=29-245) ? [Listening screen](https://www.figma.com/design/YQotwkLvWP68ht9GzTbpf0/Dormathon?node-id=30-280)

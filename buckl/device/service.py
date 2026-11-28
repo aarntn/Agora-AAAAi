@@ -269,9 +269,9 @@ class BucklService:
         self.press_button()          # same meaning as on the firmware route: follows the journey stage
 
     # ---- car check --------------------------------------------------------------------------
-    def _capture_frame(self):
+    def _capture_frame(self, source=None):
         with self.frame_lock:
-            return self.frames.shot()
+            return (self.frames if source is None else source).shot()
 
     def run_car_check(self):
         try:
@@ -326,18 +326,22 @@ class BucklService:
         walk = self._walk()
         if position not in wa.TYRE_POSITIONS:
             position = next((p for p in wa.TYRE_POSITIONS if p not in walk['tyres']), wa.TYRE_POSITIONS[0])
+        finding = self.inspect_tyre(position)
+        walk['tyres'][position] = finding
+        walk['step'] = 'tyres' if len(walk['tyres']) < 4 else 'dashboard'
+        self._event('walkaround_tyre', position=position, label=finding['label'])
+        return finding | {'remaining': [p for p in wa.TYRE_POSITIONS if p not in walk['tyres']]}
+
+    def inspect_tyre(self, position):
         try:
-            jpeg = self._camera().shot()
+            jpeg = self._capture_frame(self._camera())
             label = self.tyre_classifier.classify(jpeg) if self.tyre_classifier.ready else None
             finding = wa.tyre_finding(position, label)
         except Exception as error:
             self.announce(f'[BUCKL] tyre check failed: {error!r}')
             finding = {'position': position, 'label': 'error', 'title': 'Tyre check failed', 'urgency': 'monitor',
                        'urgency_label': wa.URGENCY['monitor'], 'advice': 'Could not take the photo. Try again.'}
-        walk['tyres'][position] = finding
-        walk['step'] = 'tyres' if len(walk['tyres']) < 4 else 'dashboard'
-        self._event('walkaround_tyre', position=position, label=finding['label'])
-        return finding | {'remaining': [p for p in wa.TYRE_POSITIONS if p not in walk['tyres']]}
+        return finding
 
     def check_dashboard(self):
         walk = self._walk()
@@ -349,6 +353,14 @@ class BucklService:
 
     def listen_engine(self, ms=4000):
         walk = self._walk()
+        finding = self.sample_engine(ms)
+        if finding['label'] != 'error':
+            walk['sound'] = finding
+            walk['step'] = 'done'
+            self._event('walkaround_engine', label=finding['label'])
+        return finding
+
+    def sample_engine(self, ms=4000):
         if not getattr(self.board, 'configured', False) or not hasattr(self.board, 'listen'):
             return {'label': 'error', 'advice': 'Engine listening needs the ESP-Mosaico board.'}
         try:
@@ -358,9 +370,6 @@ class BucklService:
         except Exception as error:
             self.announce(f'[BUCKL] engine listen failed: {error!r}')
             return {'label': 'error', 'advice': 'I could not listen just now. Try again.', 'error': str(error)[:150]}
-        walk['sound'] = finding
-        walk['step'] = 'done'
-        self._event('walkaround_engine', label=label)
         return finding
 
     def walkaround_report(self):

@@ -23,6 +23,7 @@ from ..core.scoring import predrive_score
 from .agora import SYSTEM_PROMPT, tools
 from .carcheck import parse_label
 from .screen import screen_for
+from .walkaround import TYRE_POSITIONS
 
 PAGE = Path(__file__).with_name('dashboard.html')
 BOARD_PAGE = Path(__file__).with_name('board.html')
@@ -239,6 +240,28 @@ def build_router(service) -> APIRouter:
     @local.post('/car-check')
     def car_check():
         return service.run_car_check()
+
+    def require_parked_check():
+        if service.phase == 'driving':
+            raise HTTPException(409, 'Park and end the drive before running this check.')
+
+    @local.post('/car-check/tyre/{position}')
+    def inspect_tyre(position: str):
+        require_parked_check()
+        if position not in TYRE_POSITIONS:
+            raise HTTPException(422, 'Choose one of the four tyre positions.')
+        result = service.inspect_tyre(position)
+        if result.get('label') == 'error':
+            raise HTTPException(503, result['advice'])
+        return result
+
+    @local.post('/car-check/engine')
+    def sample_engine():
+        require_parked_check()
+        result = service.sample_engine()
+        if result.get('label') == 'error':
+            raise HTTPException(503, result['advice'])
+        return result
 
     @local.get('/car-check-result')
     def car_check_result():

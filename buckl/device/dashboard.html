@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>KopiLot</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,500,0,0&amp;icon_names=arrow_back,bedtime,check,chevron_right,developer_board,directions_car,home,mic,monitoring,photo_camera,schedule,tune,volume_up&amp;display=block">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,500,0,0&amp;icon_names=arrow_back,bedtime,check,chevron_right,developer_board,directions_car,home,mic,monitoring,photo_camera,schedule,tire_repair,tune,volume_up&amp;display=block">
 <style>
   :root {
     color-scheme: light;
@@ -274,6 +274,16 @@
   .walk-finding span { font-size: 13px; color: var(--muted) }
   .language-options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; padding: 10px }
   .language-options .picker-option { justify-content: center; text-align: center }
+  .car-hub > h2, .car-hub > .intro { text-align: center }
+  .car-hub .car-art { width: min(100%, 310px); margin: 4px auto 18px }
+  .inspection-controls { padding-block: 8px }
+  .inspection-controls select { max-width: 52%; min-height: 44px; padding: 6px 9px; font: inherit; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: 10px }
+  .inspection-report h3 { margin: 0; font-size: 18px }
+  .inspection-report.stop { border-color: #efafa9; background: #fce5e3; color: #751d24 }
+  .inspection-meter { height: 4px; overflow: hidden; border-radius: 8px; background: var(--line); margin-block: 8px }
+  .inspection-meter span { display: block; height: 100%; width: 40%; background: var(--blue); animation: listening 1.2s ease-in-out infinite alternate }
+  @keyframes listening { from { transform: translateX(0) } to { transform: translateX(150%) } }
+  @media(prefers-reduced-motion:reduce) { .inspection-meter span { animation: none; width: 100% } }
 </style></head>
 <body><div class="wrap">
 <header class="app-header">
@@ -340,6 +350,13 @@
       <button class="btn full session-end" id="endDrive">End drive</button>
     </section>
     <section class="view" id="carView" hidden>
+      <section id="carHub" class="car-hub" aria-labelledby="carHeading">
+        <h2 id="carHeading" tabindex="-1">Car Check</h2>
+        <p class="intro">Choose a check while parked.</p>
+        <img class="car-art" alt="" src="data:image/svg+xml;base64,PHN2ZyBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJub25lIiBvdmVyZmxvdz0idmlzaWJsZSIgc3R5bGU9ImRpc3BsYXk6IGJsb2NrOyIgd2lkdGg9IjM1OS45OTciIGhlaWdodD0iMTM5Ljk5OSIgdmlld0JveD0iMCAwIDM1OS45OTcgMTM5Ljk5OSIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGcgaWQ9IkFydCI+CjxwYXRoIGlkPSJWZWN0b3IiIGQ9Ik0xODEuOTk5IDEzNS45OTlDMjc0Ljc4MiAxMzUuOTk5IDM0OS45OTggMTMxLjUyMiAzNDkuOTk4IDEyNS45OTlDMzQ5Ljk5OCAxMjAuNDc2IDI3NC43ODIgMTE1Ljk5OSAxODEuOTk5IDExNS45OTlDODkuMjE1NSAxMTUuOTk5IDEzLjk5OTkgMTIwLjQ3NiAxMy45OTk5IDEyNS45OTlDMTMuOTk5OSAxMzEuNTIyIDg5LjIxNTUgMTM1Ljk5OSAxODEuOTk5IDEzNS45OTlaIiBmaWxsPSIjMUIyQTRFIiBmaWxsLW9wYWNpdHk9IjAuMSIvPgo8cGF0aCBpZD0iVmVjdG9yXzIiIGQ9Ik0xOS45OTk4IDkxLjk5OTNDMTkuOTk5OCA3OC45OTk0IDI4Ljk5OTggNzAuOTk5NSA0NC45OTk3IDY4Ljk5OTVMMTAyLjk5OSA1OS45OTk2TDE0NC45OTkgMjkuOTk5OEMxNTMuOTk5IDIyLjk5OTggMTY0Ljk5OSAxOS45OTk4IDE3Ny45OTkgMTkuOTk5OEgyMzUuOTk4QzI1MS45OTggMTkuOTk5OCAyNjQuOTk4IDIzLjk5OTggMjc1Ljk5OCAzMi45OTk3TDMwOS45OTggNjAuOTk5NUwzMzQuOTk4IDY0Ljk5OTVDMzQ1Ljk5OCA2Ni45OTk1IDM1MC45OTggNzMuOTk5NSAzNTAuOTk4IDg0Ljk5OTRWOTcuOTk5M0MzNTAuOTk4IDEwMy45OTkgMzQ3Ljk5OCAxMDYuOTk5IDM0MS45OTggMTA2Ljk5OUgyNi45OTk4QzIyLjk5OTggMTA2Ljk5OSAxOS45OTk4IDEwMy45OTkgMTkuOTk5OCA5OS45OTkzVjkxLjk5OTNaIiBmaWxsPSIjMUYyNzM4Ii8+CjxwYXRoIGlkPSJWZWN0b3JfMyIgZD0iTTE1MS45OTkgMzcuOTk5NUMxNTguOTk5IDMyLjk5OTYgMTY2Ljk5OSAzMC45OTk2IDE3Ni45OTkgMzAuOTk5NkgyMzQuOTk4QzI0Ni45OTggMzAuOTk5NiAyNTcuOTk4IDMzLjk5OTYgMjY2Ljk5OCA0MC45OTk1TDI4OS45OTggNTkuOTk5NEgxMzAuOTk5TDE1MS45OTkgMzcuOTk5NVoiIGZpbGw9IiNDM0NDRDgiLz4KPGcgaWQ9IlZlY3Rvcl80Ij4KPHBhdGggZD0iTTIxMC45OTggMzAuOTk5NlY1OS45OTk0WiIgZmlsbD0iYmxhY2siLz4KPHBhdGggZD0iTTIxMC45OTggMzAuOTk5NlY1OS45OTk0IiBzdHJva2Utd2lkdGg9IjUuOTk5OTYiIHN0cm9rZT0iIzFGMjczOCIvPgo8L2c+CjxnIGlkPSJWZWN0b3JfNSI+CjxwYXRoIGQ9Ik0xMzMuOTk5IDgzLjk5OTJIMjcxLjk5OFoiIGZpbGw9ImJsYWNrIi8+CjxwYXRoIGQ9Ik0xMzMuOTk5IDgzLjk5OTJIMjcxLjk5OCIgc3Ryb2tlLXdpZHRoPSIxLjk5OTk5IiBzdHJva2U9IiMyRTM4NEIiLz4KPC9nPgo8ZyBpZD0iVmVjdG9yXzYiPgo8cGF0aCBkPSJNMzE3Ljk5OCA3Ni45OTkzSDMzNS45OThaIiBmaWxsPSJibGFjayIvPgo8cGF0aCBkPSJNMzE3Ljk5OCA3Ni45OTkzSDMzNS45OTgiIHN0cm9rZS13aWR0aD0iNC45OTk5NyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2U9IiNGNEY2RjkiLz4KPC9nPgo8ZyBpZD0iVmVjdG9yXzciPgo8cGF0aCBkPSJNMjMuOTk5OCA3OS45OTkzSDM0Ljk5OTdaIiBmaWxsPSJibGFjayIvPgo8cGF0aCBkPSJNMjMuOTk5OCA3OS45OTkzSDM0Ljk5OTciIHN0cm9rZS13aWR0aD0iNC45OTk5NyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2U9IiNFRjRGNDQiLz4KPC9nPgo8cGF0aCBpZD0iVmVjdG9yXzgiIGQ9Ik05MS45OTkzIDEzMi45OTlDMTA1LjgwNiAxMzIuOTk5IDExNi45OTkgMTIxLjgwNiAxMTYuOTk5IDEwNy45OTlDMTE2Ljk5OSA5NC4xOTIyIDEwNS44MDYgODIuOTk5NCA5MS45OTkzIDgyLjk5OTRDNzguMTkyMyA4Mi45OTk0IDY2Ljk5OTUgOTQuMTkyMiA2Ni45OTk1IDEwNy45OTlDNjYuOTk5NSAxMjEuODA2IDc4LjE5MjMgMTMyLjk5OSA5MS45OTkzIDEzMi45OTlaIiBmaWxsPSIjMEUxMTE3Ii8+CjxwYXRoIGlkPSJWZWN0b3JfOSIgZD0iTTkxLjk5OTQgMTIwLjk5OUM5OS4xNzkxIDEyMC45OTkgMTA0Ljk5OSAxMTUuMTc5IDEwNC45OTkgMTA3Ljk5OUMxMDQuOTk5IDEwMC44MiA5OS4xNzkxIDk0Ljk5OTUgOTEuOTk5NCA5NC45OTk1Qzg0LjgxOTggOTQuOTk5NSA3OC45OTk1IDEwMC44MiA3OC45OTk1IDEwNy45OTlDNzguOTk5NSAxMTUuMTc5IDg0LjgxOTggMTIwLjk5OSA5MS45OTk0IDEyMC45OTlaIiBmaWxsPSIjQTdCMEJBIi8+CjxwYXRoIGlkPSJWZWN0b3JfMTAiIGQ9Ik05MS45OTk0IDExMS45OTlDOTQuMjA4NSAxMTEuOTk5IDk1Ljk5OTQgMTEwLjIwOCA5NS45OTk0IDEwNy45OTlDOTUuOTk5NCAxMDUuNzkgOTQuMjA4NSAxMDMuOTk5IDkxLjk5OTQgMTAzLjk5OUM4OS43OTAzIDEwMy45OTkgODcuOTk5NSAxMDUuNzkgODcuOTk5NSAxMDcuOTk5Qzg3Ljk5OTUgMTEwLjIwOCA4OS43OTAzIDExMS45OTkgOTEuOTk5NCAxMTEuOTk5WiIgZmlsbD0iIzBFMTExNyIvPgo8cGF0aCBpZD0iVmVjdG9yXzExIiBkPSJNMjc1Ljk5OCAxMzIuOTk5QzI4OS44MDUgMTMyLjk5OSAzMDAuOTk4IDEyMS44MDYgMzAwLjk5OCAxMDcuOTk5QzMwMC45OTggOTQuMTkyMiAyODkuODA1IDgyLjk5OTQgMjc1Ljk5OCA4Mi45OTk0QzI2Mi4xOTEgODIuOTk5NCAyNTAuOTk4IDk0LjE5MjIgMjUwLjk5OCAxMDcuOTk5QzI1MC45OTggMTIxLjgwNiAyNjIuMTkxIDEzMi45OTkgMjc1Ljk5OCAxMzIuOTk5WiIgZmlsbD0iIzBFMTExNyIvPgo8cGF0aCBpZD0iVmVjdG9yXzEyIiBkPSJNMjc1Ljk5OCAxMjAuOTk5QzI4My4xNzggMTIwLjk5OSAyODguOTk4IDExNS4xNzkgMjg4Ljk5OCAxMDcuOTk5QzI4OC45OTggMTAwLjgyIDI4My4xNzggOTQuOTk5NSAyNzUuOTk4IDk0Ljk5OTVDMjY4LjgxOSA5NC45OTk1IDI2Mi45OTggMTAwLjgyIDI2Mi45OTggMTA3Ljk5OUMyNjIuOTk4IDExNS4xNzkgMjY4LjgxOSAxMjAuOTk5IDI3NS45OTggMTIwLjk5OVoiIGZpbGw9IiNBN0IwQkEiLz4KPHBhdGggaWQ9IlZlY3Rvcl8xMyIgZD0iTTI3NS45OTggMTExLjk5OUMyNzguMjA3IDExMS45OTkgMjc5Ljk5OCAxMTAuMjA4IDI3OS45OTggMTA3Ljk5OUMyNzkuOTk4IDEwNS43OSAyNzguMjA3IDEwMy45OTkgMjc1Ljk5OCAxMDMuOTk5QzI3My43ODkgMTAzLjk5OSAyNzEuOTk4IDEwNS43OSAyNzEuOTk4IDEwNy45OTlDMjcxLjk5OCAxMTAuMjA4IDI3My43ODkgMTExLjk5OSAyNzUuOTk4IDExMS45OTlaIiBmaWxsPSIjMEUxMTE3Ii8+CjwvZz4KPC9zdmc+Cg==">
+        <button class="home-row" type="button" data-car-mode="warning"><span class="tile sky"><span class="material-symbols-rounded" aria-hidden="true">photo_camera</span></span><span><strong>Scan a warning light</strong><small>Read a supported dashboard symbol</small></span><span aria-hidden="true">&rsaquo;</span></button>
+        <button class="home-row" type="button" data-car-mode="tyre"><span class="tile sky"><span class="material-symbols-rounded" aria-hidden="true">tire_repair</span></span><span><strong>Check a tyre</strong><small>Choose a wheel and capture a photo</small></span><span aria-hidden="true">&rsaquo;</span></button>
+        <button class="home-row" type="button" data-car-mode="engine"><span class="tile sky"><span class="material-symbols-rounded" aria-hidden="true">volume_up</span></span><span><strong>Listen to the engine</strong><small>4 seconds &middot; ESP-Mosaico &middot; Experimental</small></span><span aria-hidden="true">&rsaquo;</span></button>
       <details class="surface walkaround">
         <summary>Pre-drive walkaround <span id="walkProgress">Tyres, dashboard, engine</span></summary>
         <p class="note" id="walkInstruction">Park safely before you start.</p>
@@ -347,6 +364,9 @@
         <p class="note" id="walkStatus" role="status"></p>
         <button class="btn secondary full" id="walkAction">Start walkaround</button>
       </details>
+      </section>
+      <section id="carWarning" aria-label="Warning light scanner" hidden>
+        <button class="round back" type="button" data-car-mode="hub" aria-label="Back to Car Check"><span class="material-symbols-rounded" aria-hidden="true">arrow_back</span></button>
       <section id="carScan" aria-labelledby="scanHeading">
         <h2 id="scanHeading">Scan a warning light</h2>
         <p class="intro">Park safely, then center the warning symbol in the camera.</p>
@@ -367,6 +387,26 @@
         </div>
         <div id="car"></div>
         <button class="btn primary full" id="retryScan">Scan another light</button>
+      </section>
+      </section>
+      <section id="carInspection" aria-labelledby="inspectionHeading" hidden>
+        <button class="round back" type="button" data-car-mode="hub" aria-label="Back to Car Check"><span class="material-symbols-rounded" aria-hidden="true">arrow_back</span></button>
+        <h2 id="inspectionHeading" tabindex="-1"></h2>
+        <p class="intro" id="inspectionHelp"></p>
+        <div class="setup-card inspection-controls">
+          <label class="setup-row" id="inspectionWheelRow" for="inspectionWheel"><span class="setup-label">Wheel</span>
+            <select id="inspectionWheel"><option value="front_left">Front left</option><option value="front_right">Front right</option><option value="rear_left">Rear left</option><option value="rear_right">Rear right</option></select>
+          </label>
+          <div class="inspection-meter" id="inspectionMeter" hidden><span></span></div>
+          <p class="note" id="inspectionStatus" role="status"></p>
+        </div>
+        <div class="surface inspection-report" id="inspectionResult" hidden>
+          <h3 id="inspectionTitle" tabindex="-1"></h3>
+          <p class="note" id="inspectionUrgency"></p>
+          <p id="inspectionAdvice"></p>
+          <p class="note" id="inspectionDisclaimer"></p>
+        </div>
+        <button class="btn primary full" type="button" id="inspectionRun">Run check</button>
       </section>
     </section>
     <section class="view" id="setupView" hidden>
@@ -591,6 +631,68 @@ function renderTrip(s){
     tripMarkup=markup;
   }
 }
+let carMode='hub', inspectionPending=false, inspectionState=null;
+const checkCopy={
+  tyre:{title:'Check a tyre',help:'Park safely. Choose a wheel and point the board camera about half a metre from the tyre. A vision model is needed to assess the photo.',action:'Capture tyre photo'},
+  engine:{title:'Listen to the engine',help:'Park outdoors. With the engine idling, hold the ESP-Mosaico near the bonnet and clear of moving parts. This experimental check uses sound and vibration.',action:'Listen for 4 seconds'}
+};
+function updateInspectionControls(){
+  if(!checkCopy[carMode])return;
+  const blocked=inspectionState?.phase==='driving'||!inspectionState||(carMode==='engine'&&!inspectionState.board?.online);
+  $('inspectionRun').disabled=inspectionPending||blocked;
+  if(inspectionPending)return;
+  if(inspectionState?.phase==='driving')$('inspectionStatus').textContent='End the drive before running a check.';
+  else if(carMode==='engine'&&!inspectionState?.board?.online)$('inspectionStatus').textContent='Connect the ESP-Mosaico board to listen.';
+}
+function setCarMode(mode){
+  carMode=mode;
+  $('carHub').hidden=mode!=='hub';
+  $('carWarning').hidden=mode!=='warning';
+  $('carInspection').hidden=!checkCopy[mode];
+  if(checkCopy[mode]){
+    $('inspectionHeading').textContent=checkCopy[mode].title;
+    $('inspectionHelp').textContent=checkCopy[mode].help;
+    $('inspectionWheelRow').hidden=mode!=='tyre';
+    $('inspectionResult').hidden=true;
+    $('inspectionStatus').textContent='';
+    $('inspectionRun').textContent=checkCopy[mode].action;
+    updateInspectionControls();
+    $('inspectionHeading').focus();
+  }else if(mode==='hub')$('carHeading').focus();
+}
+document.querySelectorAll('[data-car-mode]').forEach(button=>button.onclick=()=>setCarMode(button.dataset.carMode));
+$('inspectionRun').onclick=async()=>{
+  const mode=carMode;
+  if(inspectionPending||!checkCopy[mode]||$('inspectionRun').disabled)return;
+  inspectionPending=true;
+  $('inspectionRun').disabled=true;
+  $('inspectionRun').textContent=mode==='engine'?'Listening...':'Capturing...';
+  $('inspectionStatus').textContent=mode==='engine'?'Keep the board steady.':'Keep the tyre in view.';
+  $('inspectionResult').hidden=true;
+  $('inspectionMeter').hidden=false;
+  try{
+    const path=mode==='engine'?'engine':'tyre/'+encodeURIComponent($('inspectionWheel').value);
+    const response=await fetch('/buckl/car-check/'+path,{method:'POST'});
+    const result=await response.json();
+    if(!response.ok)throw new Error(result.detail||'Check failed.');
+    if(carMode!==mode)return;
+    $('inspectionTitle').textContent=result.title;
+    $('inspectionUrgency').textContent=result.urgency_label||'';
+    $('inspectionAdvice').textContent=result.advice||'';
+    $('inspectionDisclaimer').textContent=result.disclaimer||'';
+    $('inspectionResult').classList.toggle('stop',result.urgency==='stop');
+    $('inspectionResult').hidden=false;
+    $('inspectionStatus').textContent='';
+    $('inspectionTitle').focus();
+  }catch(error){
+    if(carMode===mode)$('inspectionStatus').textContent=error.message||'Check failed. Try again.';
+  }finally{
+    inspectionPending=false;
+    $('inspectionMeter').hidden=true;
+    if(checkCopy[carMode])$('inspectionRun').textContent=checkCopy[carMode].action;
+    updateInspectionControls();
+  }
+};
 let scanPending=false, scanResult=null, resultPending=false;
 function renderCarResult(result){
   const readable=result.readable;
@@ -772,6 +874,8 @@ async function tick(){
     renderTrip(s);
     updateEyeTrace(s);
     renderWalkaround(s);
+    inspectionState=s;
+    updateInspectionControls();
     $('languageEn').setAttribute('aria-pressed',String(s.lang!=='ms'));
     $('languageMs').setAttribute('aria-pressed',String(s.lang==='ms'));
     $('homeStatus').textContent=s.board?.online?'Board connected':s.face_visible?'Camera ready':'Check camera and board';
@@ -802,7 +906,7 @@ async function tick(){
       ...Object.entries(s.errors).filter(([,v])=>v).map(([k,v])=>[k+' error',v,'err'])]
       .map(([k,v,c])=>`<dt>${esc(k)}</dt><dd class="${c||''}">${esc(v)}</dd>`).join('');
     $('events').innerHTML=s.events.length?s.events.slice().reverse().map(e=>`<li><time>${esc(e.at.slice(11,19))}</time><span>${esc(e.kind)}${e.label?' · '+esc(e.label):''}</span></li>`).join(''):'<li class="empty">No events yet.</li>';
-    if(view==='car'&&!$('carScan').hidden)$('frame').src='/buckl/frame.jpg?'+Date.now();
+    if(view==='car'&&carMode==='warning'&&!$('carScan').hidden)$('frame').src='/buckl/frame.jpg?'+Date.now();
     if(view==='drive'&&!urgent){
       $('driveFrame').src='/buckl/frame.jpg?'+Date.now();
     }

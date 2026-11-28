@@ -582,3 +582,20 @@ def test_local_walkaround_and_alert_language(monkeypatch):
     client.post('/buckl/trip/start')
     assert client.post('/buckl/walkaround/start').status_code == 409
     assert client.post('/buckl/walkaround/next').status_code == 409
+
+def test_standalone_vehicle_checks_do_not_start_a_walkaround(monkeypatch):
+    monkeypatch.setenv('BUCKL_NO_AUTOSTART', '1')
+    monkeypatch.delenv('ANTHROPIC_API_KEY', raising=False)
+    from buckl.server import create_app
+    service, _ = make_service()
+    service.board.listen = lambda ms=4000: _listen_data(peak=3200)
+    client = TestClient(create_app(service))
+    assert client.post('/buckl/car-check/tyre/front_left', headers={'Origin': 'https://example.com'}).status_code == 403
+    tyre = client.post('/buckl/car-check/tyre/front_left').json()
+    assert tyre['position'] == 'front_left' and tyre['label'] == 'not_checked'
+    assert client.post('/buckl/car-check/tyre/invalid').status_code == 422
+    engine = client.post('/buckl/car-check/engine').json()
+    assert engine['experimental'] and engine['label'] == 'high_squeal'
+    assert service.walkaround is None
+    service.start_trip()
+    assert client.post('/buckl/car-check/engine').status_code == 409
