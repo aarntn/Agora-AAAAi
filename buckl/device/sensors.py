@@ -40,7 +40,11 @@ class Board:
 
     def show(self, screen: dict) -> dict:
         """Push the screen JSON to the board (Lua route POST /screen draws it). Returns the board's reply."""
-        response = self.http.post(f'{self.base}/api/lua/buckl/screen', json=screen)
+        # Only what the LCD draws: no metrics, no pre-drive reasons, over the plain-HTTP LAN link.
+        drawn = {k: screen.get(k) for k in ('state', 'title', 'line', 'color', 'alarm', 'countdown', 'hint')}
+        if screen.get('car'):
+            drawn['car'] = {k: screen['car'].get(k) for k in ('title', 'urgency', 'at')}
+        response = self.http.post(f'{self.base}/api/lua/buckl/screen', json=drawn)
         response.raise_for_status()
         return response.json()
 

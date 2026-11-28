@@ -183,6 +183,10 @@ class BucklService:
     def on_button(self, presses):
         if self._button_seen is None:
             self._button_seen = presses
+        elif presses < self._button_seen or presses - self._button_seen > 2:
+            # board rebooted (counter reset) or an implausible jump: re-baseline, don't act on it
+            self._button_seen = presses
+            self._event('button_counter_ignored', presses=presses)
         elif presses > self._button_seen:
             self._button_seen = presses
             self.board_seen['button'] = time.time()

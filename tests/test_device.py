@@ -364,3 +364,14 @@ def test_plan_c_board_on_claw_button_and_screen_push():
     reply = board.show(screen_for(service.state(), service.car_check))
     assert pushed[0][0] == '/api/lua/buckl/screen' and b'"state"' in pushed[0][1]
     assert reply['drawn'] is False
+
+
+def test_board_button_counter_resets_and_jumps_are_ignored():
+    service, _ = make_service()
+    service.on_button(5)                       # baseline
+    service.on_button(50)                      # implausible jump: ignored
+    assert service.phase == 'predrive'
+    service.on_button(2)                       # board rebooted: re-baseline only
+    assert service.phase == 'predrive'
+    service.on_button(3)                       # one real press
+    assert service.phase == 'driving'
