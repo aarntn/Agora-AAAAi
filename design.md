@@ -41,3 +41,7 @@ Session controls use 56 px buttons. Start drive and pre-drive actions use 46 px.
 ## Car Check flow
 
 The Car tab opens a live camera with a framing guide. Scan warning light shows progress while the existing classifier reads the image. The result screen displays the warning title, urgency, advice, and a rescan action. An unreadable image or failed scan includes retry guidance. The latest board or voice result is available from the scan screen.
+
+## Motion and feedback
+
+Drive Watch plots the last 12 seconds of measured eye closure. Missing face samples leave gaps. The wake-up alert takes over immediately and puts keyboard focus on the acknowledgment button. Screen changes use a short entrance, and the scanner line moves only while a scan is running. Reduced-motion users get immediate transitions and a stationary scanner line. Start, end, and readiness actions guard against duplicate submissions and surface failures. This follows the visibility-of-system-status heuristic. [Nielsen Norman Group](https://www.nngroup.com/articles/visibility-system-status/)

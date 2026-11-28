@@ -247,6 +247,24 @@
   .car-result-heading .stop { background: #fce5e3; color: #751d24 }
   .car-advice { background: var(--panel); border: 1px solid var(--line) }
   .car-advice.soon { background: #fff4df; color: #65410c }
+  .eye-trace { margin: 6px 0 10px; padding: 12px 14px 8px; border-radius: 18px; background: #141e30 }
+  .eye-trace figcaption { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: 14px; font-weight: 650 }
+  .eye-trace small { color: #a7b4c7; font-size: 11px; font-weight: 500; margin-left: 4px }
+  #traceValue { color: #91e6bd; font-size: 14px; font-variant-numeric: tabular-nums }
+  #traceCanvas { display: block; width: 100%; height: 44px; margin-top: 4px }
+  .urgent-view .eye-trace { display: none }
+  .scan-guide { overflow: hidden }
+  .scan-guide::after { content: ""; position: absolute; inset: 0 0 auto; height: 2px; background: #cfe3f7; box-shadow: 0 0 12px #cfe3f7; opacity: 0 }
+  #carScan[aria-busy=true] .scan-guide::after { opacity: 1; animation: scan-sweep 1.4s ease-in-out infinite alternate }
+  @keyframes scan-sweep { from { top: 8% } to { top: 92% } }
+  @media (prefers-reduced-motion: no-preference) {
+    .btn, .picker-option, .tab-dock button { transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 130ms ease }
+    .btn:active:not(:disabled), .picker-option:active { transform: scale(.98) }
+    #driveView:not(.urgent-view) .status-copy { transition: border-color 180ms ease }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #carScan[aria-busy=true] .scan-guide::after { animation: none; top: 50% }
+  }
 </style></head>
 <body><div class="wrap">
 <header class="app-header">
@@ -305,6 +323,10 @@
       <p id="alarmHelp" class="alarm-help">Tap below or say &ldquo;I&rsquo;m OK&rdquo; to acknowledge.</p>
       <button class="btn" id="ok">I'm OK</button>
     </section>
+      <figure class="eye-trace">
+        <figcaption><span>Eye closure <small>Last 12 seconds</small></span><strong id="traceValue">&ndash;</strong></figcaption>
+        <canvas id="traceCanvas" width="480" height="72" aria-hidden="true"></canvas>
+      </figure>
       <dl class="drive-totals"><div><dt>Driving for</dt><dd id="driveTime">&ndash;</dd></div><div><dt>Eyes closed</dt><dd id="driveClosed">&ndash;</dd></div></dl>
       <button class="btn full session-end" id="endDrive">End drive</button>
     </section>
@@ -455,19 +477,53 @@ $('voice').onclick=async()=>{ctx=ctx||new AudioContext();await ctx.resume();voic
 $('device').onclick=async()=>{$('device').textContent='Linking…';
   try{const r=await post('voice/device');toast(r.agent_id?('Board agent '+r.agent_id+(r.spoke?': said "KopiLot is connected."':' found but did not speak: '+r.error)):r.error);}
   finally{$('device').textContent='Link board voice';}};
-$('ok').onclick=()=>post('acknowledge');
+async function submitAction(button, url, payload, errorMessage){
+  if(button.disabled)return;
+  button.disabled=true;
+  button.setAttribute('aria-busy','true');
+  try{
+    const response=await fetch('/buckl/'+url,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(payload||{})
+    });
+    if(!response.ok)throw new Error(errorMessage);
+    await tick();
+  }catch{
+    toast(errorMessage);
+  }finally{
+    button.disabled=false;
+    button.removeAttribute('aria-busy');
+  }
+}
+$('ok').onclick=()=>submitAction($('ok'),'acknowledge',null,'Could not acknowledge. Try again.');
 let phase='predrive';
-$('tripBtn').onclick=async()=>{const a=phase==='driving'?'end':phase==='summary'?'new':'start';await post('trip/'+a);tick();};
-$('pd').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));
-  const r=await fetch('/buckl/predrive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(f)});
-  if(!r.ok){toast('Could not score: '+((await r.json()).detail||r.status));return;}tick();};
-let view='home', urgentView=false;
+$('tripBtn').onclick=()=>{
+  const action=phase==='driving'?'end':phase==='summary'?'new':'start';
+  return submitAction($('tripBtn'),'trip/'+action,null,'Could not update the trip. Try again.');
+};
+$('pd').onsubmit=event=>{
+  event.preventDefault();
+  return submitAction(event.target.querySelector('[type=submit]'),'predrive',
+    Object.fromEntries(new FormData(event.target)),'Could not check readiness. Try again.');
+};
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+let view='home', urgentView=false, viewAnimation=null;
 function showView(next){
+  const changed=view!==next;
   view=next;
   for(const key of ['home','trip','drive','car','setup'])$(key+'View').hidden=key!==next;
   for(const button of document.querySelectorAll('.tab-dock button')){
     if(button.dataset.view===(next==='drive'||next==='trip'?'home':next))button.setAttribute('aria-current','page');
     else button.removeAttribute('aria-current');
+  }
+  if(changed||urgentView){
+    viewAnimation?.cancel();
+    if(!urgentView&&!reducedMotion.matches){
+      viewAnimation=$(next+'View').animate([
+        {opacity:.65,transform:'translateY(7px)'},{opacity:1,transform:'translateY(0)'}
+      ],{duration:170,easing:'cubic-bezier(.2,.7,.3,1)'});
+    }
   }
 }
 function navigate(next){
@@ -478,7 +534,8 @@ function navigate(next){
 document.querySelectorAll('[data-view]').forEach(button=>button.onclick=()=>navigate(button.dataset.view));
 $('setupTab').onclick=()=>navigate('setup');
 $('openCheck').onclick=()=>navigate('trip');
-$('endDrive').onclick=async()=>{await post('trip/end');tick();};
+$('endDrive').onclick=()=>submitAction($('endDrive'),'trip/end',null,'Could not end the trip. Try again.');
+let tripMarkup='';
 function renderTrip(s){
   const previous=phase;
   phase=s.phase||'predrive';
@@ -500,12 +557,16 @@ function renderTrip(s){
     ['Duration',m.minutes+' min'],['Fatigue alerts',m.tired],['Microsleeps',m.microsleep],
     ['Car Checks',m.car_check],['Harsh brakes',m.harsh_brake]
   ].map(([label,value])=>`<div class="setup-row trip-stat"><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join(''):'';
-  $('tripBody').innerHTML=
+  const markup=
     phase==='predrive'?'<p class="trip-intro">Answer four questions before starting the trip.</p>':
     phase==='ready'&&p?`<section class="setup-group"><h3>Assessment</h3><div class="setup-card trip-result"><div class="verdict ${esc(p.level)}">${esc(p.label)}</div><p>${esc(p.plan)}</p>${(p.reasons||[]).length?'<ul>'+p.reasons.map(r=>`<li>${esc(r)}</li>`).join('')+'</ul>':''}</div></section>`:
     phase==='driving'?`<p class="trip-intro">Driving for ${esc(s.trip_minutes??0)} min</p>`:
     m?`<section class="setup-group"><h3>Trip results</h3><div class="setup-card trip-result"><div class="verdict ${m.alerts?(m.microsleep?'high':'caution'):'safe'}">${esc(m.verdict)}</div></div><dl class="setup-card">${summaryRows}</dl></section>`:'';
 
+  if(markup!==tripMarkup){
+    $('tripBody').innerHTML=markup;
+    tripMarkup=markup;
+  }
 }
 let scanPending=false, scanResult=null, resultPending=false;
 function renderCarResult(result){
@@ -518,7 +579,10 @@ function renderCarResult(result){
   $('retryScan').textContent=readable?'Scan another light':'Try again';
   $('carScan').hidden=true;
   $('carResult').hidden=false;
-  if(view==='car')$('carResultTitle').focus();
+  if(view==='car'){
+    $('carResultTitle').focus();
+    if(!reducedMotion.matches)$('carResult').animate([{opacity:.55,transform:'translateY(6px)'},{opacity:1,transform:'translateY(0)'}],{duration:180,easing:'ease-out'});
+  }
 }
 $('retryScan').onclick=()=>{
   $('carResult').hidden=true;
@@ -558,6 +622,48 @@ function alarm(on){
     osc._t=setInterval(()=>{osc.frequency.value=osc.frequency.value===880?1320:880;},500);}
   if(!on&&osc){clearInterval(osc._t);osc.stop();osc=null;}
 }
+const traceWindow=12000, eyeSamples=[];
+function updateEyeTrace(state){
+  if(state.phase!=='driving'){
+    eyeSamples.length=0;
+    return;
+  }
+  const now=performance.now();
+  const value=state.face_visible&&Number.isFinite(state.eye_closed)?Math.max(0,Math.min(1,state.eye_closed)):null;
+  eyeSamples.push({at:now,value});
+  while(eyeSamples.length&&now-eyeSamples[0].at>traceWindow)eyeSamples.shift();
+  if(view!=='drive'||urgentView)return;
+  $('traceValue').textContent=value===null?'No signal':Math.round(value*100)+'%';
+  const canvas=$('traceCanvas'), paint=canvas.getContext('2d');
+  if(!paint)return;
+  const {width,height}=canvas;
+  paint.clearRect(0,0,width,height);
+  paint.strokeStyle='#33415a';
+  paint.lineWidth=1;
+  for(const y of [5,height/2,height-5]){
+    paint.beginPath();
+    paint.moveTo(0,y);
+    paint.lineTo(width,y);
+    paint.stroke();
+  }
+  paint.strokeStyle='#91e6bd';
+  paint.lineWidth=3;
+  paint.lineJoin='round';
+  paint.beginPath();
+  let connected=false;
+  for(const sample of eyeSamples){
+    if(sample.value===null){
+      connected=false;
+      continue;
+    }
+    const x=width-2-(now-sample.at)/traceWindow*(width-2);
+    const y=height-5-sample.value*(height-10);
+    if(connected)paint.lineTo(x,y);
+    else paint.moveTo(x,y);
+    connected=true;
+  }
+  paint.stroke();
+}
 async function tick(){
   if(statePending)return;
   statePending=true;
@@ -577,8 +683,10 @@ async function tick(){
       $('driveView').classList.toggle('urgent-view',urgent);
       showView(urgent||s.phase==='driving'?'drive':s.phase==='summary'?'trip':'home');
       window.scrollTo(0,0);
+      if(urgent)$('ok').focus({preventScroll:true});
     }
     renderTrip(s);
+    updateEyeTrace(s);
     $('homeStatus').textContent=s.board?.online?'Board connected':s.face_visible?'Camera ready':'Check camera and board';
     $('driveTracking').textContent=s.face_visible?'Eyes tracked':'Eyes not tracked';
     $('driveSound').textContent=ctx?.state==='running'?'Alarm sound on':'Alarm sound off';
@@ -613,6 +721,9 @@ async function tick(){
     }
   }catch(e){
     $('label').textContent='Backend not reachable';
+    eyeSamples.length=0;
+    $('traceValue').textContent='No signal';
+    $('traceCanvas').getContext('2d')?.clearRect(0,0,$('traceCanvas').width,$('traceCanvas').height);
     $('check').disabled=true;
     $('scanCamera').textContent='Server unavailable';
     $('bannerSub').textContent='';
