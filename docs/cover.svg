@@ -14,9 +14,9 @@
     <rect x="1440" y="380" width="10" height="40" rx="5"/><rect x="1462" y="360" width="10" height="80" rx="5"/>
     <rect x="1484" y="340" width="10" height="120" rx="5"/><rect x="1506" y="370" width="10" height="60" rx="5"/>
   </g>
-  <text x="120" y="380" font-family="Inter, Arial, sans-serif" font-weight="800" font-size="150" fill="#fff" letter-spacing="6">BUCKL</text>
+  <text x="120" y="380" font-family="Inter, Arial, sans-serif" font-weight="800" font-size="150" fill="#fff" letter-spacing="4">Kopilot</text>
   <text x="124" y="460" font-family="Inter, Arial, sans-serif" font-size="46" fill="#fff">Eyes on you. Eyes on your car.</text>
-  <text x="124" y="540" font-family="Inter, Arial, sans-serif" font-size="30" fill="#cbd5e1">A talking dashboard co-pilot</text>
-  <text x="124" y="582" font-family="Inter, Arial, sans-serif" font-size="30" fill="#cbd5e1">on ESP-Mosaico with Agora voice AI</text>
+  <text x="124" y="540" font-family="Inter, Arial, sans-serif" font-size="30" fill="#cbd5e1">A talking dashboard co-pilot on ESP-Mosaico</text>
+  <text x="124" y="582" font-family="Inter, Arial, sans-serif" font-size="30" fill="#cbd5e1">Agora voice AI · English &amp; Bahasa Melayu</text>
   <text x="124" y="780" font-family="Inter, Arial, sans-serif" font-size="26" fill="#3BC48D">Physical AI Hackathon Malaysia 2026 · Social Impact</text>
 </svg>
