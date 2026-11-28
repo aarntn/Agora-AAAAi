@@ -63,9 +63,10 @@ else:
 
 # 3. board scripts up to date -> upload + restart if not
 if probe is not None:
-    listing = get(f'{BOARD}/api/files', params={'path': '/scripts'})
-    on_board = {e['name']: e['size'] for e in (listing.json().get('entries', []) if listing else [])}
-    stale = [s for s in SCRIPTS if on_board.get(s) != (ROOT / 'device' / s).stat().st_size]
+    def on_board(name):                               # compare contents: same-size edits (colours) count
+        r = get(f'{BOARD}/files/scripts/{name}')
+        return r.content if r is not None and r.status_code == 200 else None
+    stale = [s for s in SCRIPTS if on_board(s) != (ROOT / 'device' / s).read_bytes()]
     if stale:
         for name in stale:
             r = http.post(f'{BOARD}/api/files/upload', params={'path': f'/scripts/{name}'},

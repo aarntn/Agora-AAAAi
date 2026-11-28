@@ -145,7 +145,10 @@ local function listen(ms, tyre_mode)
       local sp, serr = analyzer:read_spectrum({ fft_size = 1024, bands = 32 })
       if not sp then error("spectrum: " .. tostring(serr)) end
       rate = sp.sample_rate or rate
-      frames[#frames + 1] = { b = sp.bands, r = sp.rms, f = math.floor(sp.peak_freq_hz or 0) }
+      -- Only loudness and peak pitch go to the laptop (all it uses). The 32 bands stay on the board for
+      -- the live bars: with them a 6 s reply is ~16 KB, and Claw's server cut such replies short over
+      -- the phone hotspot (seen at 2.8 and 5.6 KB).
+      frames[#frames + 1] = { r = sp.rms, f = math.floor(sp.peak_freq_hz or 0) }
       local s = sensor:read()
       vib[#vib + 1] = { s.accel.x, s.accel.y, s.accel.z }
       if #frames % 3 == 1 then        -- live bars on the board's screen (screen job draws them)
