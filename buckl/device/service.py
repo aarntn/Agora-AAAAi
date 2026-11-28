@@ -58,6 +58,7 @@ class BucklService:
         self.eyes = EyeEngine(config)
         self.motion = MotionTracker()
         self.lock = threading.Lock()
+        self.frame_lock = threading.Lock()
         self.last_jpeg: bytes | None = None
         self.moving = False                          # office demo: toggled, labelled simulated
         self.countdown_until: float | None = None
@@ -267,9 +268,13 @@ class BucklService:
         self.press_button()          # same meaning as on the firmware route: follows the journey stage
 
     # ---- car check --------------------------------------------------------------------------
+    def _capture_frame(self):
+        with self.frame_lock:
+            return self.frames.shot()
+
     def run_car_check(self):
         try:
-            jpeg = self.frames.shot()
+            jpeg = self._capture_frame()
             label = self.classifier.classify(jpeg)
             result = finding_for(label) | {'source': type(self.classifier).__name__, 'stub': False,
                                            'score': getattr(self.classifier, 'last_score', None)}
@@ -421,7 +426,7 @@ class BucklService:
         count, started = 0, now_ms()
         while not self._stop.is_set():
             try:
-                jpeg = self.frames.shot()
+                jpeg = self._capture_frame()
                 if self.frames is self.board:
                     self.board_seen['frame'] = time.time()
                 self.on_frame(jpeg, now_ms())

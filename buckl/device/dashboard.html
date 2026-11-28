@@ -1,202 +1,401 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Kopilot</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<title>KopiLot</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,500,0,0&amp;icon_names=arrow_back,bedtime,check,chevron_right,developer_board,directions_car,home,mic,monitoring,photo_camera,schedule,tune,volume_up&amp;display=block">
 <style>
-  /* Tokens: dark navy + electric blue (real-time / voice), semantic state colours. */
-  :root{
-    --bg:#070B16; --panel:#0E1526; --panel-2:#131C31; --line:#1E2A44; --text:#EAF0FF; --muted:#8B98B8;
-    --blue:#0A9DFF; --blue-soft:rgba(10,157,255,.14);
-    --ok:#22C58B; --ok-soft:rgba(34,197,139,.14); --warn:#F5A524; --warn-soft:rgba(245,165,36,.14);
-    --bad:#FF4D5E; --bad-soft:rgba(255,77,94,.16); --idle:#64748B;
-    --r:18px; --mono:'JetBrains Mono',ui-monospace,monospace;
+  :root {
+    color-scheme: light;
+    --bg: #fcfcfe;
+    --panel: #fff;
+    --raised: #f0f1f2;
+    --line: #e8eaed;
+    --text: #282828;
+    --muted: #595959;
+    --blue: #1b2a4e;
+    --ok: #167653;
+    --warn: #8a5200;
+    --bad: #b12624;
+    --awake: #3bc48d;
+    --sky: #cfe3f7;
+    --danger: #ef4f44;
+    --drive-bg: #0b1220;
+    --drive-card: #141e30;
+    --radius: 18px;
+    --action-height: 56px;
+    --compact-action-height: 44px;
   }
-  *{box-sizing:border-box}
-  body{margin:0;font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--text);
-    background-image:radial-gradient(900px 500px at 85% -10%,rgba(10,157,255,.12),transparent 60%);min-height:100vh}
-  button{font:inherit;cursor:pointer;border:0;color:inherit}
-  .wrap{max-width:1240px;margin:auto;padding:20px 16px 120px}
+  * { box-sizing: border-box }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 Geist, system-ui, sans-serif }
+  a { color: var(--blue); text-underline-offset: 4px }
+  button, input, select { font: inherit }
+  button, summary { cursor: pointer }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px }
+  .wrap { width: min(1200px, 100%); margin: auto; padding: 0 28px 36px }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; min-height: 72px; border-bottom: 1px solid var(--line) }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--blue); font-size: 20px; font-weight: 800; letter-spacing: -.025em; margin: 0 }
+  .brand-mark { width: 28px; height: auto; flex: none }
+  body.driving { color-scheme: dark; --bg: var(--drive-bg); --panel: var(--drive-card); --raised: #222e43; --line: #33415a; --text: #fff; --muted: #a7b4c7; --blue: var(--sky); --ok: var(--awake); --warn: #ffe0a0; --bad: #ffb8b2 }
+  nav, .pills, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px }
+  nav { font-size: 14px; padding-block: 8px }
+  .pills { padding: 17px 0; color: var(--muted); font-size: 13px }
+  .pill { display: inline-flex; align-items: center; gap: 7px }
+  .pill i, .orb { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none }
+  .pill.on, .orb.on { color: var(--ok) }
+  .pill.warn { color: var(--warn) }
+  .pill.bad { color: var(--bad) }
+  #banner { --signal: var(--awake); display: grid; justify-items: center; gap: 16px; margin-bottom: 24px; padding: 24px 20px; border-radius: var(--radius); background: #ecf1f8; color: #1b2a4e; text-align: center }
+  #banner.tired { --signal: #e5a01a }
+  #banner.microsleep { --signal: var(--danger) }
+  #banner.lost { --signal: #8492a8 }
+  #banner.car_check { --signal: #70a7d5 }
+  #banner.alarm { background: var(--danger); color: #201119; padding-block: 32px }
+  .status-copy { display: grid; justify-items: center; align-content: center; gap: 8px }
+  .status-caption { font-size: 14px; font-weight: 600 }
+  #label { font-size: clamp(28px, 6vw, 44px); font-weight: 700; letter-spacing: -.045em; line-height: 1.08 }
+  #bannerSub { font-size: 14px; font-variant-numeric: tabular-nums }
+  .alarm-mark { display: none }
+  .driving #banner:not(.alarm) { background: var(--drive-bg); color: #fff; border: 1px solid var(--line) }
+  .driving #banner:not(.alarm) .status-copy { width: min(100%, 280px); min-width: 0; aspect-ratio: 1; padding: 20px; border: 9px solid var(--signal); border-radius: 50% }
+  #banner.alarm .alarm-mark { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; background: rgba(32,17,25,.55) }
+  .alarm-icon { width: 36px; height: auto }
+  #banner.alarm #bannerSub { font-size: 18px; font-weight: 700 }
+  .grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: start; gap: 22px }
+  .stack { min-width: 0 }
+  .stack > section + section { margin-top: 24px }
+  section h2 { margin: 0; font-size: 17px; font-weight: 700 }
+  .heading { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 10px }
+  .muted, .empty, .note, #voiceState { color: var(--muted) }
+  .note { margin: 8px 0 0; font-size: 13px }
+  .cam { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden }
+  #frame { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #080a0d }
+  .meter { padding: 12px 16px }
+  .meter .row { display: flex; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 13px; margin-bottom: 6px }
+  .meter b { color: var(--text); font-variant-numeric: tabular-nums }
+  .bar { height: 4px; border-radius: 4px; background: var(--line); overflow: hidden }
+  .bar > span { display: block; height: 100%; width: 0; background: var(--ok) }
+  .controls { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px }
+  .controls > section + section { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 16px }
+  .actions { margin-top: 12px; gap: 8px }
+  .control-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 60px; padding-block: 8px }
+  .control-row + .control-row { border-top: 1px solid var(--line) }
+  .control-row strong { display: block; font-size: 14px }
+  .control-row .note { margin: 2px 0 0 }
+  .btn { padding: 10px 16px; min-height: var(--action-height); border-radius: var(--radius); border: 1px solid var(--line); background: var(--raised); color: var(--text); font-weight: 650 }
+  .btn:hover { border-color: var(--muted) }
+  .btn.primary { background: #1b2a4e; color: #fff; border-color: transparent }
+  .driving .btn.primary { background: var(--raised); border-color: var(--line) }
+  .btn:disabled { cursor: default; opacity: .65 }
+  .btn.secondary { background: transparent; border-color: var(--line) }
+  .btn.session-end { background: transparent; border-color: #8392aa; color: #fff }
+  .btn.session-end:hover { background: #26334a; border-color: #d1d9e6 }
+  .session-status { display: none; width: fit-content; align-items: center; gap: 7px; border-radius: 999px; padding: 6px 10px; background: #e0f4ea; color: #13583b; font-size: 13px; font-weight: 650; margin: 0 auto 12px }
+  .session-status::before, .drive-active::before { content: ""; width: 8px; height: 8px; flex: none; border-radius: 50%; background: currentColor }
+  .driving .session-status, .drive-active { display: inline-flex }
+  .driving .session-status { background: #17392e; color: #91e6bd }
+  .drive-active { align-items: center; gap: 7px; color: #91e6bd; font-weight: 650 }
+  .drive-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px }
+  .urgent-view .drive-top { display: none }
+  #ok { background: #fff; color: #1b2a4e; min-width: 120px }
+  #ok.urgent { background: #1b2a4e; color: #fff; border-color: #fff; width: min(100%, 390px); font-size: 18px }
+  #ok:focus-visible { outline-color: #1b2a4e }
+  .driving #ok:focus-visible { outline-color: #fff }
+  .verdict { font-size: 19px; font-weight: 700 }
+  .verdict.safe { color: var(--ok) }
+  .verdict.caution, .urg { color: var(--warn) }
+  .verdict.high, #facts .err { color: var(--bad) }
+  #tripBody ul { padding-left: 20px; margin: 6px 0 }
+  details { margin-top: 12px }
+  summary { color: var(--blue); padding-block: 5px }
+  .pd { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin-top: 8px }
+  .pd label { display: grid; gap: 6px; font-size: 14px; font-weight: 600 }
+  .pd input, .pd select { min-width: 0; width: 100%; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius); min-height: 52px; padding: 10px 12px }
+  .pd > button, .pd > fieldset { grid-column: 1/-1 }
+  .pd fieldset { margin: 0; padding: 0; border: 0; min-width: 0 }
+  .pd legend { padding: 0; margin-bottom: 6px; font-size: 14px; font-weight: 600 }
+  .voice-status { display: flex; align-items: baseline; gap: 8px; overflow-wrap: anywhere; font-size: 14px }
+  .orb { color: var(--muted); align-self: center }
+  .diagnostics { border-top: 1px solid var(--line); margin-top: 24px; padding-top: 12px }
+  .diagnostics > summary { font-weight: 700; color: var(--text); min-height: 42px }
+  .diagnostics section { min-width: 0 }
+  .stats { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; margin: 10px 0 }
+  .stats dt, #facts dt, #events time { color: var(--muted); font-size: 13px }
+  .stats dd { margin: 0; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums }
+  #facts { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 5px 12px; margin: 12px 0 }
+  #facts dd { margin: 0; overflow-wrap: anywhere }
+  #events { list-style: none; margin: 8px 0 0; padding: 0; max-height: 240px; overflow: auto }
+  #events li { display: flex; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line) }
+  #events time { font-variant-numeric: tabular-nums }
+  #car p { margin: 6px 0 }
+  #car b { font-size: 20px }
+  .car-advice { margin-top: 8px; padding: 14px; border-radius: var(--radius); background: var(--raised) }
+  .car-advice.stop { background: #fce5e3; color: #751d24 }
+  .car-advice.stop .urg { color: inherit }
+  #toast { position: fixed; bottom: 16px; right: 16px; width: max-content; max-width: calc(100% - 32px); padding: 12px 16px; background: var(--raised); border: 1px solid var(--line); border-radius: 8px; visibility: hidden; opacity: 0 }
+  #toast.show { visibility: visible; opacity: 1 }
+  @media (max-width: 760px) {
+    .wrap { padding-inline: 16px }
+    header { padding-block: 12px }
+    .grid { grid-template-columns: minmax(0,1fr) }
+    .grid > .controls { grid-row: 1 }
+    .control-row .btn { max-width: 142px }
 
-  /* Top bar */
-  header{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:16px}
-  .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;letter-spacing:.04em}
-  .logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--blue),#6C5CFF);display:grid;place-items:center}
-  .tag{color:var(--muted);font-weight:500;font-size:13px;letter-spacing:0}
-  .pills{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
-  .pill{display:inline-flex;align-items:center;gap:7px;padding:6px 11px;border-radius:999px;font-size:12px;font-weight:600;
-    background:var(--panel-2);border:1px solid var(--line);color:var(--muted)}
-  .pill i{width:7px;height:7px;border-radius:50%;background:var(--idle)}
-  .pill.on{color:var(--ok);background:var(--ok-soft);border-color:transparent}.pill.on i{background:var(--ok);box-shadow:0 0 0 3px rgba(34,197,139,.25)}
-  .pill.warn{color:var(--warn);background:var(--warn-soft);border-color:transparent}.pill.warn i{background:var(--warn)}
-  .pill.bad{color:var(--bad);background:var(--bad-soft);border-color:transparent}.pill.bad i{background:var(--bad)}
-
-  /* Status banner */
-  #banner{display:flex;align-items:center;gap:16px;padding:18px 22px;border-radius:var(--r);margin-bottom:16px;
-    background:var(--ok-soft);border:1px solid rgba(34,197,139,.35);font-size:26px;font-weight:800;transition:background .25s,border-color .25s}
-  #banner .dot{width:14px;height:14px;border-radius:50%;background:var(--ok);flex:none}
-  #banner .sub{margin-left:auto;font-size:14px;font-weight:600;color:var(--muted);text-align:right}
-  #banner.tired{background:var(--warn-soft);border-color:rgba(245,165,36,.4)}#banner.tired .dot{background:var(--warn)}
-  #banner.microsleep,#banner.alarm{background:var(--bad-soft);border-color:var(--bad)}#banner.microsleep .dot,#banner.alarm .dot{background:var(--bad)}
-  #banner.alarm{animation:pulse 1s infinite}
-  #banner.lost{background:rgba(100,116,139,.15);border-color:var(--line)}#banner.lost .dot{background:var(--idle)}
-  #banner.car_check{background:var(--blue-soft);border-color:rgba(10,157,255,.4)}#banner.car_check .dot{background:var(--blue)}
-  @keyframes pulse{50%{box-shadow:0 0 0 6px rgba(255,77,94,.25)}}
-  #label{line-height:1.1}
-
-  /* Layout */
-  .grid{display:grid;gap:16px;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
-  @media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}#banner{font-size:20px;padding:14px 16px}.ov.tr{display:none}}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px}
-  .card h3{margin:0 0 12px;font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
-  .stack{display:grid;gap:16px;align-content:start}
-
-  /* Camera */
-  .cam{position:relative;padding:0;overflow:hidden}
-  #frame{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:#000}
-  .ov{position:absolute;display:flex;gap:8px}
-  .ov.tl{top:12px;left:12px}.ov.tr{top:12px;right:12px}
-  .chip{padding:5px 9px;border-radius:8px;background:rgba(7,11,22,.72);backdrop-filter:blur(6px);font-size:12px;font-weight:600}
-  .live{background:var(--bad);color:#fff}
-  .meter{position:absolute;left:12px;right:12px;bottom:12px;padding:10px 12px;border-radius:12px;background:rgba(7,11,22,.72);backdrop-filter:blur(6px)}
-  .meter .row{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:6px}
-  .meter b{color:var(--text);font-family:var(--mono)}
-  .bar{height:6px;border-radius:6px;background:rgba(255,255,255,.1);overflow:hidden}
-  .bar>span{display:block;height:100%;width:0;background:var(--ok);transition:width .25s,background .25s}
-
-  /* Voice agent */
-  .agent{display:flex;align-items:center;gap:14px}
-  .orb{width:56px;height:56px;border-radius:50%;flex:none;background:radial-gradient(circle at 35% 30%,#7CC8FF,var(--blue) 55%,#1B2C6B);opacity:.45;transition:opacity .3s}
-  .orb.on{opacity:1;animation:breathe 2.4s ease-in-out infinite}
-  @keyframes breathe{50%{transform:scale(1.06);box-shadow:0 0 28px rgba(10,157,255,.5)}}
-  .agent .name{font-weight:700}
-  #voiceState{font-size:13px;color:var(--muted);margin-top:2px;word-break:break-word}
-  .btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
-  .btn{padding:11px 12px;border-radius:12px;background:var(--panel-2);border:1px solid var(--line);font-weight:600;font-size:14px;transition:border-color .15s,background .15s}
-  .btn:hover{border-color:#34476F}
-  .btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}
-  .btn.primary:hover{background:#2AACFF}
-  .btn.toggle.on{background:var(--warn-soft);border-color:var(--warn);color:var(--warn)}
-
-  /* Stats */
-  .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-  .stat{background:var(--panel-2);border-radius:12px;padding:12px}
-  .stat dt{font-size:12px;color:var(--muted)}
-  .stat dd{margin:4px 0 0;font-size:22px;font-weight:700;font-family:var(--mono)}
-  #facts{margin:12px 0 0;display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:13px}
-  #facts dt{color:var(--muted)}#facts dd{margin:0;word-break:break-word}
-  #facts .err{color:var(--bad)}
-
-  /* Car Check + events */
-  #car b{font-size:18px}
-  .urg{display:inline-block;margin:6px 0;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700;background:var(--warn-soft);color:var(--warn)}
-  #events{list-style:none;margin:0;padding:0;max-height:240px;overflow:auto;font-size:13px}
-  #events li{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
-  #events time{font-family:var(--mono);color:var(--muted);flex:none}
-  .note{color:var(--muted);font-size:12px;margin:10px 0 0}
-  .empty{color:var(--muted);font-size:14px}
-
-  /* Safety dock */
-  .dock{position:fixed;left:16px;right:16px;bottom:16px;margin:auto;width:fit-content;max-width:calc(100% - 32px);display:flex;gap:8px;padding:8px;border-radius:20px;
-    background:rgba(14,21,38,.88);backdrop-filter:blur(12px);border:1px solid var(--line);box-shadow:0 12px 40px rgba(0,0,0,.45);overflow-x:auto;scrollbar-width:none}
-  .dock .btn{white-space:nowrap}
-  #ok{background:var(--ok);border-color:var(--ok);color:#04120C;font-weight:800;padding:11px 22px}
-  #ok.urgent{background:var(--bad);border-color:var(--bad);color:#fff;animation:pulse 1s infinite}
-
-  /* Trip */
-  .steps{display:flex;gap:6px;list-style:none;margin:0 0 12px;padding:0;font-size:12px;font-weight:600}
-  .steps li{flex:1;text-align:center;padding:6px 4px;border-radius:8px;background:var(--panel-2);color:var(--muted)}
-  .steps li.done{color:var(--ok)}
-  .steps li.now{background:var(--blue);color:#fff}
-  .verdict{font-size:20px;font-weight:800;margin-bottom:4px}
-  .verdict.safe{color:var(--ok)}.verdict.caution{color:var(--warn)}.verdict.high{color:var(--bad)}
-  #tripBody ul{margin:6px 0 0;padding-left:18px;color:var(--muted);font-size:13px}
-  details{margin-top:12px;font-size:13px}summary{cursor:pointer;color:var(--muted)}
-  .pd{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
-  .pd label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
-  .pd input,.pd select{font:inherit;color:var(--text);background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:8px}
-  .pd button{grid-column:1/-1}
-  #toast{position:fixed;top:16px;left:50%;transform:translate(-50%,-140%);transition:transform .25s;background:var(--panel-2);
-    border:1px solid var(--line);padding:12px 16px;border-radius:12px;font-size:14px;max-width:calc(100% - 32px);z-index:9}
-  #toast.show{transform:translate(-50%,0)}
+  }
+  [hidden] { display: none !important }
+  body { background: var(--bg) }
+  .wrap { position: relative; width: min(100%, 430px); min-height: 100dvh; padding: 14px 20px 108px }
+  .app-header { min-height: 46px; border: 0; margin-bottom: 16px }
+  .round { border: 1px solid var(--line); border-radius: 20px; background: var(--panel); color: var(--text); min-height: 40px; min-width: 40px; padding: 6px 11px; font-weight: 600 }
+  .back { margin-bottom: 18px; font-size: 20px }
+  .view h2 { font-size: 28px; letter-spacing: -.035em; line-height: 1.13; margin: 0 0 8px }
+  .view section h2 { font-size: 18px; letter-spacing: -.02em; margin: 0 }
+  .intro { color: var(--muted); margin: 0 0 20px; line-height: 1.4 }
+  .home-view { text-align: center }
+  .car-art { display: block; width: min(100%, 360px); height: auto; margin: 20px auto 0 }
+  .home-status { color: var(--ok); font-size: 14px; font-weight: 600; margin: 4px 0 30px }
+  .home-cta { width: auto; min-height: 46px; margin: 0 auto 20px; padding: 8px 18px; border-radius: 12px; font-size: 15px }
+  .driving .home-cta { background: transparent; color: var(--text); border-color: var(--line) }
+  .home-row { display: grid; grid-template-columns: 44px minmax(0,1fr) auto; width: 100%; gap: 14px; align-items: center; text-align: left; border-radius: 18px; border: 1px solid var(--line); background: var(--panel); color: var(--text); padding: 12px 14px; margin-bottom: 14px; box-shadow: 0 5px 12px rgba(27,42,78,.04) }
+  .home-row strong, .home-row small { display: block }
+  .home-row small { color: var(--muted); margin-top: 2px }
+  .tile { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: #fbefd8; color: #805009; font-weight: 700 }
+  .tile.sky { background: #e3effa; color: #1b2a4e }
+  .tab-dock { position: fixed; z-index: 2; bottom: 0; left: 50%; transform: translateX(-50%); width: min(100%, 430px); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; padding: 4px 0 env(safe-area-inset-bottom, 0px); border-top: 1px solid var(--line); background: var(--panel) }
+  .tab-dock button { min-width: 0; min-height: 52px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--muted); font-size: 13px; font-weight: 600 }
+  .tab-dock [aria-current] { border-bottom-color: var(--blue); color: var(--blue) }
+  .trip-intro { color: var(--muted); margin: 0 }
+  .trip-form { display: block; margin: 0 }
+  .trip-form .setup-card { padding-block: 4px }
+  .trip-form .setup-row { min-height: 64px }
+  .trip-form .setup-row input[type=number] { width: 76px; min-height: 44px }
+  .trip-form label.setup-row { display: flex; font-size: 15px }
+  .trip-form .trip-select select { width: min(48%, 150px); min-height: 44px; padding: 6px; border: 0; border-radius: 8px; background: transparent; color: var(--blue); font-size: 14px; font-weight: 600 }
+  #tripBtn, .trip-form button[type=submit] { min-height: 46px; border-radius: 12px; font-size: 15px }
+  .trip-stat { justify-content: space-between }
+  .trip-stat dd { margin: 0; font-variant-numeric: tabular-nums }
+  .trip-result { padding-block: 13px }
+  .trip-result p { margin: 5px 0 0; color: var(--muted) }
+  .pd { margin: 16px 0 10px; gap: 14px }
+  .full { width: 100%; font-size: 17px; margin-top: 12px }
+  .surface { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-top: 16px }
+  #driveView { color: #fff; background: #0b1220; border-radius: 24px; padding: 18px 14px 20px }
+  .drive-bar { display: flex; justify-content: space-between; gap: 8px; color: #d1d9e6; font-size: 13px; padding: 0 2px }
+  #driveView #banner { border: 0; padding: 18px 0; background: transparent; margin: 0 }
+  #driveView .status-caption { display: none }
+  #driveView:not(.urgent-view) #ok, .alarm-help { display: none }
+  #driveView .status-copy { width: min(100%,280px); aspect-ratio: 1; border-radius: 50%; border: 9px solid var(--signal); padding: 12px; color: #fff }
+  #driveFrame { display: none }
+  #driveView:not(.urgent-view) .status-copy { position: relative; overflow: hidden; isolation: isolate }
+  #driveView:not(.urgent-view) #driveFrame { display: block; position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover }
+  #driveView:not(.urgent-view) .status-copy::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, transparent 28%, rgba(11,18,32,.92) 88%) }
+  #driveView:not(.urgent-view) .status-copy { align-content: end; padding-bottom: 26px }
+  .drive-totals { display: grid; grid-template-columns: 1fr 1fr; margin: 6px 0 10px; padding: 14px; background: #141e30; border-radius: 18px; gap: 10px }
+  .drive-totals dt { color: #a7b4c7; font-size: 13px }
+  .drive-totals dd { margin: 0; font-size: 24px; font-weight: 700 }
+  #driveView.urgent-view { display: flex; flex-direction: column; background: #ef4f44; color: #fff; min-height: calc(100dvh - 16px); border-radius: 0; margin: -14px -20px 0; padding: 26px 20px }
+  #driveView.urgent-view #banner { flex: 1; display: flex; flex-direction: column; align-items: center; padding-top: clamp(32px, 12vh, 100px); color: #fff }
+  #driveView.urgent-view .status-copy { width: 100%; aspect-ratio: auto; border: 0 }
+  #driveView.urgent-view .alarm-mark { display: grid; background: rgba(255,255,255,.24); width: 96px; height: 96px; margin-bottom: 12px }
+  .urgent-view .drive-bar, .urgent-view .drive-totals, .urgent-view #endDrive { display: none }
+  #driveView.urgent-view .alarm-help { display: block; margin: auto 0 0; padding-top: 24px; font-size: 14px }
+  #driveView.urgent-view #ok { background: transparent; border: 1.5px solid #fff; color: #fff; width: 100% }
+  body.show-alarm .wrap { padding-bottom: 0 }
+  body.show-alarm .app-header, body.show-alarm .tab-dock { display: none }
+  #setupView .grid { grid-template-columns: minmax(0,1fr) }
+  #setupView .stats { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  #setupView nav { margin-top: 16px }
+  #toast { z-index: 3; bottom: 90px }
+  .material-symbols-rounded { display: inline-block; font: 500 21px/1 'Material Symbols Rounded'; letter-spacing: normal; white-space: nowrap; font-feature-settings: 'liga'; -webkit-font-smoothing: antialiased; flex: none }
+  #setupTab, .back { display: grid; place-items: center }
+  .tab-dock button { display: flex; align-items: center; justify-content: center; gap: 4px; padding-inline: 4px }
+  .tab-dock .material-symbols-rounded { font-size: 17px }
+  .setup-group { margin-top: 20px }
+  .setup-group h3 { margin: 0 0 7px 3px; color: var(--muted); font-size: 13px; font-weight: 650 }
+  .setup-card { border: 1px solid var(--line); border-radius: 18px; background: var(--panel); padding-inline: 13px }
+  .setup-row { display: flex; align-items: center; gap: 9px; min-height: 52px; padding-block: 7px; color: var(--text); font-weight: 600; text-decoration: none }
+  .setup-card > .setup-row + .setup-row, .setup-card > details + .setup-row { border-top: 1px solid var(--line) }
+  .setup-label { flex: 1 }
+  .setup-icon { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 9px; background: #ecf3fa; color: #1b2a4e }
+  .setup-icon .material-symbols-rounded { font-size: 18px }
+  .setup-row .pill { flex: none; font-size: 12px }
+  .setup-audio .control-row { grid-template-columns: auto minmax(0,1fr) auto; gap: 8px; min-height: 64px }
+  .setup-audio .btn, .board-voice .btn, #recal { min-height: var(--compact-action-height); border-radius: 12px; padding-inline: 10px; font-size: 13px }
+  .setup-audio .voice-status { font-size: 12px }
+  .board-voice { margin: 0; border-top: 1px solid var(--line); padding: 8px 0 }
+  #setupView .diagnostics { margin: 0; padding: 0; border: 0 }
+  #setupView .diagnostics > summary { list-style: none }
+  #setupView .diagnostics > summary::-webkit-details-marker { display: none }
+  #setupView .diagnostics[open] > summary > .material-symbols-rounded { transform: rotate(90deg) }
+  #setupView .diagnostics .grid { padding: 8px 0 14px }
+  .setup-link { justify-content: space-between }
+  .trip-picker { padding: 12px 0 }
+  .trip-picker + .trip-picker { border-top: 1px solid var(--line) }
+  .picker-label { margin: 0 0 8px; font-size: 14px; font-weight: 650 }
+  .picker-choices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px }
+  .picker-option { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 4px; min-height: 44px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 10px; color: var(--text); background: var(--panel); text-align: left; font-size: 14px }
+  .picker-option:hover { border-color: var(--muted) }
+  .picker-option[aria-pressed=true] { background: #eaf3fc; border-color: #9cb9d8; color: #1b2a4e; font-weight: 650 }
+  .picker-option .material-symbols-rounded { visibility: hidden; font-size: 16px }
+  .picker-option[aria-pressed=true] .material-symbols-rounded { visibility: visible }
+  .scan-preview { position: relative; background: #0b1220 }
+  .scan-guide { pointer-events: none; position: absolute; inset: 18% 25% 23%; border: 2px solid #fff; border-radius: 14px; box-shadow: 0 0 0 999px #0b122044 }
+  .scan-caption { position: absolute; bottom: 10px; left: 10px; background: #0b1220; color: #fff; font-size: 12px; border-radius: 8px; padding: 5px 8px }
+  .scan-sheet { display: block; text-align: center; margin-top: 16px }
+  .car-result-heading { display: grid; justify-items: center; gap: 12px; margin: 20px 0; text-align: center }
+  .car-result-heading .setup-icon { width: 60px; height: 60px; border-radius: 18px }
+  .car-result-heading .setup-icon .material-symbols-rounded { font-size: 30px }
+  .car-result-heading .stop { background: #fce5e3; color: #751d24 }
+  .car-advice { background: var(--panel); border: 1px solid var(--line) }
+  .car-advice.soon { background: #fff4df; color: #65410c }
 </style></head>
 <body><div class="wrap">
-  <header>
-    <div class="brand"><div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></div>
-      Kopilot <span class="tag">Eyes on you. Eyes on your car.</span></div>
-    <div class="pills">
-      <span class="pill" id="pBoard"><i></i>Board</span>
-      <span class="pill" id="pCam"><i></i>Camera</span>
-      <span class="pill" id="pVoice"><i></i>Voice</span>
-      <span class="pill" id="pCar"><i></i>Car Check</span>
-    </div>
+<header class="app-header">
+    <h1 class="brand"><img class="brand-mark" alt="" src="data:image/svg+xml;base64,PHN2ZyBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJub25lIiBvdmVyZmxvdz0idmlzaWJsZSIgc3R5bGU9ImRpc3BsYXk6IGJsb2NrOyIgd2lkdGg9IjQwLjgiIGhlaWdodD0iNDAuOCIgdmlld0JveD0iMCAwIDQwLjggNDAuOCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGcgaWQ9IkFydCI+CjxwYXRoIGlkPSJWZWN0b3IiIGQ9Ik0xMi45MiAxN0wxNS42NCAxMS4yMkMxNi4wOTMzIDEwLjA4NjcgMTYuODg2NyA5LjUyIDE4LjAyIDkuNTJIMjIuNzhDMjMuOTEzMyA5LjUyIDI0LjcwNjcgMTAuMDg2NyAyNS4xNiAxMS4yMkwyNy44OCAxNyIgc3Ryb2tlLXdpZHRoPSIzLjA2IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZT0iIzFCMkE0RSIvPgo8cGF0aCBpZD0iVmVjdG9yXzIiIGQ9Ik0yOC45IDE1Ljk4SDExLjlDOS4wODMzNSAxNS45OCA2LjggMTguMjYzMyA2LjggMjEuMDhWMjQuMTRDNi44IDI2Ljk1NjcgOS4wODMzNSAyOS4yNCAxMS45IDI5LjI0SDI4LjlDMzEuNzE2NyAyOS4yNCAzNCAyNi45NTY3IDM0IDI0LjE0VjIxLjA4QzM0IDE4LjI2MzMgMzEuNzE2NyAxNS45OCAyOC45IDE1Ljk4WiIgZmlsbD0iIzFCMkE0RSIvPgo8cGF0aCBpZD0iVmVjdG9yXzMiIGQ9Ik0xNC42MiAyNS41QzE2LjMxIDI1LjUgMTcuNjggMjQuMTMgMTcuNjggMjIuNDRDMTcuNjggMjAuNzUgMTYuMzEgMTkuMzggMTQuNjIgMTkuMzhDMTIuOTMgMTkuMzggMTEuNTYgMjAuNzUgMTEuNTYgMjIuNDRDMTEuNTYgMjQuMTMgMTIuOTMgMjUuNSAxNC42MiAyNS41WiIgZmlsbD0id2hpdGUiLz4KPHBhdGggaWQ9IlZlY3Rvcl80IiBkPSJNMjMuMTIgMjIuNDRDMjMuMTIgMjMuMjUxNiAyMy40NDI0IDI0LjAyOTkgMjQuMDE2MyAyNC42MDM3QzI0LjU5MDEgMjUuMTc3NiAyNS4zNjg0IDI1LjUgMjYuMTggMjUuNUMyNi45OTE2IDI1LjUgMjcuNzY5OSAyNS4xNzc2IDI4LjM0MzcgMjQuNjAzN0MyOC45MTc2IDI0LjAyOTkgMjkuMjQgMjMuMjUxNiAyOS4yNCAyMi40NEgyMy4xMloiIGZpbGw9IndoaXRlIi8+CjxwYXRoIGlkPSJWZWN0b3JfNSIgZD0iTTEzLjI2IDI4LjU2SDEwLjg4QzEwLjEyODkgMjguNTYgOS41MiAyOS4xNjg5IDkuNTIgMjkuOTJWMzAuOTRDOS41MiAzMS42OTExIDEwLjEyODkgMzIuMyAxMC44OCAzMi4zSDEzLjI2QzE0LjAxMTEgMzIuMyAxNC42MiAzMS42OTExIDE0LjYyIDMwLjk0VjI5LjkyQzE0LjYyIDI5LjE2ODkgMTQuMDExMSAyOC41NiAxMy4yNiAyOC41NloiIGZpbGw9IiMxQjJBNEUiLz4KPHBhdGggaWQ9IlZlY3Rvcl82IiBkPSJNMjkuOTIgMjguNTZIMjcuNTRDMjYuNzg4OSAyOC41NiAyNi4xOCAyOS4xNjg5IDI2LjE4IDI5LjkyVjMwLjk0QzI2LjE4IDMxLjY5MTEgMjYuNzg4OSAzMi4zIDI3LjU0IDMyLjNIMjkuOTJDMzAuNjcxMSAzMi4zIDMxLjI4IDMxLjY5MTEgMzEuMjggMzAuOTRWMjkuOTJDMzEuMjggMjkuMTY4OSAzMC42NzExIDI4LjU2IDI5LjkyIDI4LjU2WiIgZmlsbD0iIzFCMkE0RSIvPgo8L2c+Cjwvc3ZnPgo=">KopiLot</h1>
+    <button class="round" id="setupTab" aria-label="Open setup"><span class="material-symbols-rounded" aria-hidden="true">tune</span></button>
   </header>
-
-  <div id="banner"><span class="dot"></span><span id="label">Starting…</span><span class="sub" id="bannerSub"></span></div>
-
-  <div class="grid">
-    <div class="stack">
-      <div class="card cam">
-        <img id="frame" alt="Driver camera">
-        <div class="ov tl"><span class="chip live">LIVE</span><span class="chip" id="fpsChip">0 fps</span></div>
-        <div class="ov tr"><span class="chip">Frames stay on this laptop</span></div>
-        <div class="meter"><div class="row"><span>Eye closure</span><b id="eyeVal">0.00</b></div><div class="bar"><span id="eyeBar"></span></div></div>
+  <main>
+    <section id="homeView" class="view home-view">
+      <img class="car-art" alt="" src="data:image/svg+xml;base64,PHN2ZyBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJub25lIiBvdmVyZmxvdz0idmlzaWJsZSIgc3R5bGU9ImRpc3BsYXk6IGJsb2NrOyIgd2lkdGg9IjM1OS45OTciIGhlaWdodD0iMTM5Ljk5OSIgdmlld0JveD0iMCAwIDM1OS45OTcgMTM5Ljk5OSIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGcgaWQ9IkFydCI+CjxwYXRoIGlkPSJWZWN0b3IiIGQ9Ik0xODEuOTk5IDEzNS45OTlDMjc0Ljc4MiAxMzUuOTk5IDM0OS45OTggMTMxLjUyMiAzNDkuOTk4IDEyNS45OTlDMzQ5Ljk5OCAxMjAuNDc2IDI3NC43ODIgMTE1Ljk5OSAxODEuOTk5IDExNS45OTlDODkuMjE1NSAxMTUuOTk5IDEzLjk5OTkgMTIwLjQ3NiAxMy45OTk5IDEyNS45OTlDMTMuOTk5OSAxMzEuNTIyIDg5LjIxNTUgMTM1Ljk5OSAxODEuOTk5IDEzNS45OTlaIiBmaWxsPSIjMUIyQTRFIiBmaWxsLW9wYWNpdHk9IjAuMSIvPgo8cGF0aCBpZD0iVmVjdG9yXzIiIGQ9Ik0xOS45OTk4IDkxLjk5OTNDMTkuOTk5OCA3OC45OTk0IDI4Ljk5OTggNzAuOTk5NSA0NC45OTk3IDY4Ljk5OTVMMTAyLjk5OSA1OS45OTk2TDE0NC45OTkgMjkuOTk5OEMxNTMuOTk5IDIyLjk5OTggMTY0Ljk5OSAxOS45OTk4IDE3Ny45OTkgMTkuOTk5OEgyMzUuOTk4QzI1MS45OTggMTkuOTk5OCAyNjQuOTk4IDIzLjk5OTggMjc1Ljk5OCAzMi45OTk3TDMwOS45OTggNjAuOTk5NUwzMzQuOTk4IDY0Ljk5OTVDMzQ1Ljk5OCA2Ni45OTk1IDM1MC45OTggNzMuOTk5NSAzNTAuOTk4IDg0Ljk5OTRWOTcuOTk5M0MzNTAuOTk4IDEwMy45OTkgMzQ3Ljk5OCAxMDYuOTk5IDM0MS45OTggMTA2Ljk5OUgyNi45OTk4QzIyLjk5OTggMTA2Ljk5OSAxOS45OTk4IDEwMy45OTkgMTkuOTk5OCA5OS45OTkzVjkxLjk5OTNaIiBmaWxsPSIjMUYyNzM4Ii8+CjxwYXRoIGlkPSJWZWN0b3JfMyIgZD0iTTE1MS45OTkgMzcuOTk5NUMxNTguOTk5IDMyLjk5OTYgMTY2Ljk5OSAzMC45OTk2IDE3Ni45OTkgMzAuOTk5NkgyMzQuOTk4QzI0Ni45OTggMzAuOTk5NiAyNTcuOTk4IDMzLjk5OTYgMjY2Ljk5OCA0MC45OTk1TDI4OS45OTggNTkuOTk5NEgxMzAuOTk5TDE1MS45OTkgMzcuOTk5NVoiIGZpbGw9IiNDM0NDRDgiLz4KPGcgaWQ9IlZlY3Rvcl80Ij4KPHBhdGggZD0iTTIxMC45OTggMzAuOTk5NlY1OS45OTk0WiIgZmlsbD0iYmxhY2siLz4KPHBhdGggZD0iTTIxMC45OTggMzAuOTk5NlY1OS45OTk0IiBzdHJva2Utd2lkdGg9IjUuOTk5OTYiIHN0cm9rZT0iIzFGMjczOCIvPgo8L2c+CjxnIGlkPSJWZWN0b3JfNSI+CjxwYXRoIGQ9Ik0xMzMuOTk5IDgzLjk5OTJIMjcxLjk5OFoiIGZpbGw9ImJsYWNrIi8+CjxwYXRoIGQ9Ik0xMzMuOTk5IDgzLjk5OTJIMjcxLjk5OCIgc3Ryb2tlLXdpZHRoPSIxLjk5OTk5IiBzdHJva2U9IiMyRTM4NEIiLz4KPC9nPgo8ZyBpZD0iVmVjdG9yXzYiPgo8cGF0aCBkPSJNMzE3Ljk5OCA3Ni45OTkzSDMzNS45OThaIiBmaWxsPSJibGFjayIvPgo8cGF0aCBkPSJNMzE3Ljk5OCA3Ni45OTkzSDMzNS45OTgiIHN0cm9rZS13aWR0aD0iNC45OTk5NyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2U9IiNGNEY2RjkiLz4KPC9nPgo8ZyBpZD0iVmVjdG9yXzciPgo8cGF0aCBkPSJNMjMuOTk5OCA3OS45OTkzSDM0Ljk5OTdaIiBmaWxsPSJibGFjayIvPgo8cGF0aCBkPSJNMjMuOTk5OCA3OS45OTkzSDM0Ljk5OTciIHN0cm9rZS13aWR0aD0iNC45OTk5NyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2U9IiNFRjRGNDQiLz4KPC9nPgo8cGF0aCBpZD0iVmVjdG9yXzgiIGQ9Ik05MS45OTkzIDEzMi45OTlDMTA1LjgwNiAxMzIuOTk5IDExNi45OTkgMTIxLjgwNiAxMTYuOTk5IDEwNy45OTlDMTE2Ljk5OSA5NC4xOTIyIDEwNS44MDYgODIuOTk5NCA5MS45OTkzIDgyLjk5OTRDNzguMTkyMyA4Mi45OTk0IDY2Ljk5OTUgOTQuMTkyMiA2Ni45OTk1IDEwNy45OTlDNjYuOTk5NSAxMjEuODA2IDc4LjE5MjMgMTMyLjk5OSA5MS45OTkzIDEzMi45OTlaIiBmaWxsPSIjMEUxMTE3Ii8+CjxwYXRoIGlkPSJWZWN0b3JfOSIgZD0iTTkxLjk5OTQgMTIwLjk5OUM5OS4xNzkxIDEyMC45OTkgMTA0Ljk5OSAxMTUuMTc5IDEwNC45OTkgMTA3Ljk5OUMxMDQuOTk5IDEwMC44MiA5OS4xNzkxIDk0Ljk5OTUgOTEuOTk5NCA5NC45OTk1Qzg0LjgxOTggOTQuOTk5NSA3OC45OTk1IDEwMC44MiA3OC45OTk1IDEwNy45OTlDNzguOTk5NSAxMTUuMTc5IDg0LjgxOTggMTIwLjk5OSA5MS45OTk0IDEyMC45OTlaIiBmaWxsPSIjQTdCMEJBIi8+CjxwYXRoIGlkPSJWZWN0b3JfMTAiIGQ9Ik05MS45OTk0IDExMS45OTlDOTQuMjA4NSAxMTEuOTk5IDk1Ljk5OTQgMTEwLjIwOCA5NS45OTk0IDEwNy45OTlDOTUuOTk5NCAxMDUuNzkgOTQuMjA4NSAxMDMuOTk5IDkxLjk5OTQgMTAzLjk5OUM4OS43OTAzIDEwMy45OTkgODcuOTk5NSAxMDUuNzkgODcuOTk5NSAxMDcuOTk5Qzg3Ljk5OTUgMTEwLjIwOCA4OS43OTAzIDExMS45OTkgOTEuOTk5NCAxMTEuOTk5WiIgZmlsbD0iIzBFMTExNyIvPgo8cGF0aCBpZD0iVmVjdG9yXzExIiBkPSJNMjc1Ljk5OCAxMzIuOTk5QzI4OS44MDUgMTMyLjk5OSAzMDAuOTk4IDEyMS44MDYgMzAwLjk5OCAxMDcuOTk5QzMwMC45OTggOTQuMTkyMiAyODkuODA1IDgyLjk5OTQgMjc1Ljk5OCA4Mi45OTk0QzI2Mi4xOTEgODIuOTk5NCAyNTAuOTk4IDk0LjE5MjIgMjUwLjk5OCAxMDcuOTk5QzI1MC45OTggMTIxLjgwNiAyNjIuMTkxIDEzMi45OTkgMjc1Ljk5OCAxMzIuOTk5WiIgZmlsbD0iIzBFMTExNyIvPgo8cGF0aCBpZD0iVmVjdG9yXzEyIiBkPSJNMjc1Ljk5OCAxMjAuOTk5QzI4My4xNzggMTIwLjk5OSAyODguOTk4IDExNS4xNzkgMjg4Ljk5OCAxMDcuOTk5QzI4OC45OTggMTAwLjgyIDI4My4xNzggOTQuOTk5NSAyNzUuOTk4IDk0Ljk5OTVDMjY4LjgxOSA5NC45OTk1IDI2Mi45OTggMTAwLjgyIDI2Mi45OTggMTA3Ljk5OUMyNjIuOTk4IDExNS4xNzkgMjY4LjgxOSAxMjAuOTk5IDI3NS45OTggMTIwLjk5OVoiIGZpbGw9IiNBN0IwQkEiLz4KPHBhdGggaWQ9IlZlY3Rvcl8xMyIgZD0iTTI3NS45OTggMTExLjk5OUMyNzguMjA3IDExMS45OTkgMjc5Ljk5OCAxMTAuMjA4IDI3OS45OTggMTA3Ljk5OUMyNzkuOTk4IDEwNS43OSAyNzguMjA3IDEwMy45OTkgMjc1Ljk5OCAxMDMuOTk5QzI3My43ODkgMTAzLjk5OSAyNzEuOTk4IDEwNS43OSAyNzEuOTk4IDEwNy45OTlDMjcxLjk5OCAxMTAuMjA4IDI3My43ODkgMTExLjk5OSAyNzUuOTk4IDExMS45OTlaIiBmaWxsPSIjMEUxMTE3Ii8+CjwvZz4KPC9zdmc+Cg==">
+      <p id="homeStatus" class="home-status">Checking connections</p>
+      <h2>Stay awake on the road</h2>
+      <p class="intro">Check in before you go. KopiLot watches your eyes and warns you if they start to close.</p>
+      <p class="session-status">Drive Watch active</p>
+      <button class="btn primary home-cta" id="openCheck">Start drive watch</button>
+      <button class="home-row" data-view="car"><span class="tile"><span class="material-symbols-rounded" aria-hidden="true">directions_car</span></span><span><strong>Car Check</strong><small>Scan a dashboard warning light</small></span><span aria-hidden="true">&rsaquo;</span></button>
+      <button class="home-row" data-view="setup"><span class="tile sky"><span class="material-symbols-rounded" aria-hidden="true">tune</span></span><span><strong>Camera and voice setup</strong><small>Check the board, camera, and alarm</small></span><span aria-hidden="true">&rsaquo;</span></button>
+    </section>
+    <section class="view" id="tripView" hidden>
+      <button class="round back" data-view="home" aria-label="Back to home"><span class="material-symbols-rounded" aria-hidden="true">arrow_back</span></button>
+      <h2 id="tripHeading">Before you drive</h2>
+      <div id="tripBody"><p class="trip-intro">Answer four questions before starting the trip.</p></div>
+      <div id="pdForm">
+        <form id="pd" class="pd trip-form">
+          <section class="setup-group" aria-labelledby="restHeading">
+            <h3 id="restHeading">Sleep and rest</h3>
+            <div class="setup-card">
+              <label class="setup-row"><span class="setup-icon"><span class="material-symbols-rounded" aria-hidden="true">bedtime</span></span><span class="setup-label">Hours slept</span><input name="slept" type="number" min="0" max="24" step="0.5" value="7" required></label>
+              <label class="setup-row"><span class="setup-icon"><span class="material-symbols-rounded" aria-hidden="true">schedule</span></span><span class="setup-label">Hours awake</span><input name="awake" type="number" min="0" max="48" step="0.5" value="8" required></label>
+            </div>
+          </section>
+          <section class="setup-group" aria-labelledby="driveDetailsHeading">
+            <h3 id="driveDetailsHeading">Drive details</h3>
+            <div class="setup-card">
+              <div class="trip-picker">
+                <label class="setup-row trip-select" for="alert_self"><span class="setup-label" id="alert_self-label">How alert do you feel?</span><select id="alert_self" name="alert_self"><option value="very_alert">Very alert</option><option value="ok" selected>OK</option><option value="bit_tired">A bit tired</option><option value="very_tired">Very tired</option></select></label>
+                <p class="picker-label" hidden>How alert do you feel?</p>
+                <div class="picker-choices" id="alert_self-choices" role="group" aria-label="How alert do you feel?" hidden></div>
+              </div>
+              <div class="trip-picker">
+                <label class="setup-row trip-select" for="trip_length"><span class="setup-label" id="trip_length-label">How long is the drive?</span><select id="trip_length" name="trip_length"><option value="under_30">Under 30 min</option><option value="30_60" selected>30&ndash;60 min</option><option value="1_2h">1&ndash;2 h</option><option value="over_2h">Over 2 h</option></select></label>
+                <p class="picker-label" hidden>How long is the drive?</p>
+                <div class="picker-choices" id="trip_length-choices" role="group" aria-label="How long is the drive?" hidden></div>
+              </div>
+            </div>
+          </section>
+          <button class="btn primary full" type="submit">Check readiness</button>
+        </form>
       </div>
-      <div class="card"><h3>Car Check</h3><div id="car" class="empty">Hold a warning light up to the camera, then press Car Check.</div></div>
-    </div>
-
-    <div class="stack">
-      <div class="card">
-        <h3>Trip</h3>
-        <ol class="steps" id="steps"><li data-p="predrive">Pre-drive</li><li data-p="ready">Ready</li><li data-p="driving">Driving</li><li data-p="summary">Summary</li></ol>
-        <div id="tripBody" class="empty">Kopilot asks 4 questions by voice before the drive.</div>
-        <details id="pdForm"><summary>Answer pre-drive here (if voice is down)</summary>
-          <form id="pd" class="pd">
-            <label>Hours slept<input name="slept" type="number" min="0" max="24" step="0.5" value="7" required></label>
-            <label>Hours awake<input name="awake" type="number" min="0" max="48" step="0.5" value="8" required></label>
-            <label>Feeling<select name="alert_self"><option value="very_alert">Very alert</option><option value="ok" selected>OK</option><option value="bit_tired">A bit tired</option><option value="very_tired">Very tired</option></select></label>
-            <label>Trip<select name="trip_length"><option value="under_30">Under 30 min</option><option value="30_60" selected>30–60 min</option><option value="1_2h">1–2 h</option><option value="over_2h">Over 2 h</option></select></label>
-            <button class="btn primary" type="submit">Score readiness</button>
-          </form>
-        </details>
-      </div>
-      <div class="card">
-        <h3>Voice co-pilot</h3>
-        <div class="agent"><div class="orb" id="orb"></div>
-          <div><div class="name">Kopilot agent</div><div id="voiceState">Not connected</div></div></div>
-        <div class="btns">
-          <button class="btn primary" id="device">Link board voice</button>
-          <button class="btn" id="voice">Laptop voice</button>
+      <button class="btn secondary full" id="tripBtn">Start trip</button>
+    </section>
+    <section class="view" id="driveView" hidden>
+      <div class="drive-top"><span class="drive-active">Drive Watch active</span><span id="driveSound" class="drive-bar">Alarm sound off</span></div>
+      <div class="drive-bar" id="driveTracking">Checking camera</div>
+      <section id="banner" class="lost" aria-label="Driver status">
+      <div class="status-copy"><img id="driveFrame" alt="Live eye tracking camera"><span class="status-caption">Driver status</span><span class="alarm-mark"><img class="alarm-icon" alt="" src="data:image/svg+xml;base64,PHN2ZyBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJub25lIiBvdmVyZmxvdz0idmlzaWJsZSIgc3R5bGU9ImRpc3BsYXk6IGJsb2NrOyIgd2lkdGg9IjM4LjUiIGhlaWdodD0iMzMuOTE2NyIgdmlld0JveD0iMCAwIDM4LjUgMzMuOTE2NyIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGcgaWQ9Ikdyb3VwIj4KPHBhdGggaWQ9IlZlY3RvciIgZD0iTTE5LjI1IDEuODMzMzNMMS44MzMzMyAzMi4wODMzSDM2LjY2NjdMMTkuMjUgMS44MzMzM1oiIHN0cm9rZS13aWR0aD0iMy42NjY2NyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBzdHJva2U9IndoaXRlIi8+CjxwYXRoIGlkPSJWZWN0b3JfMiIgZD0iTTE5LjI1IDEzLjc1VjIyTTE5LjI1IDI3LjVIMTkuMjY4MyIgc3Ryb2tlLXdpZHRoPSIzLjY2NjY3IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZT0id2hpdGUiLz4KPC9nPgo8L3N2Zz4K"></span><strong id="label" role="status">Connecting&hellip;</strong><span id="bannerSub"></span></div>
+      <p id="alarmHelp" class="alarm-help">Tap below or say &ldquo;I&rsquo;m OK&rdquo; to acknowledge.</p>
+      <button class="btn" id="ok">I'm OK</button>
+    </section>
+      <dl class="drive-totals"><div><dt>Driving for</dt><dd id="driveTime">&ndash;</dd></div><div><dt>Eyes closed</dt><dd id="driveClosed">&ndash;</dd></div></dl>
+      <button class="btn full session-end" id="endDrive">End drive</button>
+    </section>
+    <section class="view" id="carView" hidden>
+      <section id="carScan" aria-labelledby="scanHeading">
+        <h2 id="scanHeading">Scan a warning light</h2>
+        <p class="intro">Park safely, then center the warning symbol in the camera.</p>
+        <figure class="cam scan-preview">
+          <img id="frame" alt="Live camera preview for Car Check">
+          <span class="scan-guide" aria-hidden="true"></span>
+          <figcaption class="scan-caption" id="scanCamera">Connecting to camera&hellip;</figcaption>
+        </figure>
+        <p id="scanStatus" class="note" role="status"></p>
+        <button class="btn primary full" id="check" disabled>Scan warning light</button>
+        <button class="btn secondary full" id="lastCarResult" hidden>View last result</button>
+        <a class="scan-sheet" href="/buckl/carcheck-sheet">Open warning light test sheet</a>
+      </section>
+      <section id="carResult" aria-labelledby="carResultTitle" hidden>
+        <div class="car-result-heading">
+          <span class="setup-icon" id="carResultIcon"><span class="material-symbols-rounded" aria-hidden="true">directions_car</span></span>
+          <h2 id="carResultTitle" tabindex="-1">Scan result</h2>
         </div>
-        <p class="note">Board: ESP-Mosaico runs the Agora firmware. Laptop voice is the fallback.</p>
+        <div id="car"></div>
+        <button class="btn primary full" id="retryScan">Scan another light</button>
+      </section>
+    </section>
+    <section class="view" id="setupView" hidden>
+      <h2>Setup</h2>
+      <section class="setup-group" aria-labelledby="connectionsHeading">
+        <h3 id="connectionsHeading">Connections</h3>
+        <div class="setup-card">
+          <div class="setup-row"><span class="setup-icon"><span class="material-symbols-rounded" aria-hidden="true">developer_board</span></span><span class="setup-label">ESP-Mosaico</span><span class="pill" id="pBoard"><i></i>Checking</span></div>
+          <div class="setup-row"><span class="setup-icon"><span class="material-symbols-rounded" aria-hidden="true">photo_camera</span></span><span class="setup-label">Eye tracking</span><span class="pill" id="pCam"><i></i>Checking</span></div>
+          <div class="setup-row"><span class="setup-icon"><span class="material-symbols-rounded" aria-hidden="true">mic</span></span><span class="setup-label">Voice agent</span><span class="pill" id="pVoice"><i></i>Checking</span></div>
+          <div class="setup-row"><span class="setup-icon"><span class="material-symbols-rounded" aria-hidden="true">directions_car</span></span><span class="setup-label">Car Check</span><span class="pill" id="pCar"><i></i>Checking</span></div>
+        </div>
+      </section>
+      <section class="setup-group" aria-labelledby="audioHeading">
+        <h3 id="audioHeading">Voice and alarm</h3>
+        <div class="setup-card setup-audio">
+          <div class="control-row">
+            <span class="setup-icon"><span class="material-symbols-rounded" aria-hidden="true">mic</span></span><div><strong>Laptop voice</strong><div class="voice-status"><span class="orb" id="orb" aria-hidden="true"></span><span id="voiceState">Not connected</span></div></div>
+            <button class="btn" id="voice">Start voice</button>
+          </div>
+          <div class="control-row">
+            <span class="setup-icon"><span class="material-symbols-rounded" aria-hidden="true">volume_up</span></span><div><strong>Alarm sound</strong><p id="soundState" class="note">Off</p></div>
+            <button class="btn" id="sound">Enable sound</button>
+          </div>
+          <details class="board-voice"><summary>Board voice setup</summary>
+            <p class="note">Requires Agora firmware on the ESP-Mosaico.</p>
+            <div class="actions"><button class="btn" id="device">Link board voice</button></div>
+          </details>
+        </div>
+      </section>
+      <section class="setup-group" aria-labelledby="toolsHeading">
+        <h3 id="toolsHeading">Diagnostics and demo tools</h3>
+        <div class="setup-card">
+      <details class="diagnostics">
+      <summary class="setup-row"><span class="setup-icon"><span class="material-symbols-rounded" aria-hidden="true">monitoring</span></span><span class="setup-label">Driver metrics and events</span><span class="material-symbols-rounded" aria-hidden="true">chevron_right</span></summary>
+      <div class="grid">
+        <section>
+          <h2>Driver metrics</h2>
+          <dl class="stats">
+            <div><dt>PERCLOS</dt><dd id="sPerclos">&ndash;</dd></div>
+            <div><dt>Eyes closed</dt><dd id="sClosed">&ndash;</dd></div>
+            <div><dt>Yawns</dt><dd id="sYawns">&ndash;</dd></div>
+            <div><dt>Harsh brakes</dt><dd id="sBrakes">&ndash;</dd></div>
+          </dl>
+          <dl id="facts"></dl>
+          <button class="btn" id="recal">Re-zero mount</button>
+        </section>
+        <section><h2>Events</h2><ul id="events"><li class="empty">No events yet.</li></ul></section>
       </div>
-      <div class="card">
-        <h3>Driver</h3>
-        <dl class="stats">
-          <div class="stat"><dt>PERCLOS</dt><dd id="sPerclos">–</dd></div>
-          <div class="stat"><dt>Eyes closed</dt><dd id="sClosed">–</dd></div>
-          <div class="stat"><dt>Yawns</dt><dd id="sYawns">–</dd></div>
-          <div class="stat"><dt>Harsh brakes</dt><dd id="sBrakes">–</dd></div>
-        </dl>
-        <dl id="facts"></dl>
-      </div>
-      <div class="card"><h3>Events</h3><ul id="events"><li class="empty">No events yet.</li></ul></div>
-    </div>
-  </div>
-  <p class="note"><a href="/buckl/preflight" style="color:var(--blue)">Preflight</a> · <a href="/buckl/board" style="color:var(--blue)">Board preview</a> · <a href="/buckl/carcheck-sheet" style="color:var(--blue)">Car Check sheet</a></p>
-  <p class="note">Debug view. The driver uses the ESP-Mosaico. Motion is simulated (trip started = moving). Emergency texts are simulated.</p>
+    </details>
+          <a class="setup-row setup-link" href="/buckl/preflight"><span>Run preflight</span><span class="material-symbols-rounded" aria-hidden="true">chevron_right</span></a>
+          <a class="setup-row setup-link" href="/buckl/board"><span>Board preview</span><span class="material-symbols-rounded" aria-hidden="true">chevron_right</span></a>
+          <a class="setup-row setup-link" href="/buckl/carcheck-sheet"><span>Car Check sheet</span><span class="material-symbols-rounded" aria-hidden="true">chevron_right</span></a>
+        </div>
+      </section>
+      <p class="note">Demo mode. Vehicle motion and emergency texts are simulated.</p>
+    </section>
+  </main>
+  <nav class="tab-dock" aria-label="KopiLot">
+    <button data-view="home" aria-current="page"><span class="material-symbols-rounded" aria-hidden="true">home</span><span>Home</span></button>
+    <button data-view="car"><span class="material-symbols-rounded" aria-hidden="true">directions_car</span><span>Car</span></button>
+    <button data-view="setup"><span class="material-symbols-rounded" aria-hidden="true">tune</span><span>Setup</span></button>
+  </nav>
 </div>
+<div id="toast" role="status"></div>
 
-<nav class="dock">
-  <button class="btn" id="ok">I'm OK</button>
-  <button class="btn toggle" id="tripBtn">Start trip</button>
-  <button class="btn" id="check">Car Check</button>
-  <button class="btn" id="sound">Enable alarm sound</button>
-  <button class="btn" id="recal">Re-zero mount</button>
-</nav>
-<div id="toast"></div>
-
-<script src="https://cdn.jsdelivr.net/npm/agora-rtc-sdk-ng@4.24.10/AgoraRTC_N-production.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/agora-rtc-sdk-ng@4.24.10/AgoraRTC_N-production.min.js"></script>
 <script>
 // Laptop fallback (BUCKL_VOICE=laptop): the laptop joins the Agora RTC channel (mic in, agent voice out).
 let rtc,mic,voiceOn=false;
@@ -207,49 +406,150 @@ async function startVoice(){
   rtc.on('user-published',async(user,type)=>{await rtc.subscribe(user,type);if(type==='audio')user.audioTrack.play();});
   await rtc.join(v.app_id,v.channel,v.token,v.uid);
   mic=await AgoraRTC.createMicrophoneAudioTrack({AEC:true,ANS:true});await rtc.publish([mic]);
-  voiceOn=true;document.getElementById('voice').textContent='Stop laptop voice';
+  voiceOn=true;document.getElementById('voice').textContent='Stop voice';
   if(!v.tools)toast('Voice live without tools: set BUCKL_PUBLIC_URL');
 }
 async function stopVoice(){
   try{mic&&mic.close();rtc&&await rtc.leave();}catch(e){}
-  await fetch('/buckl/voice/stop',{method:'POST'});voiceOn=false;document.getElementById('voice').textContent='Laptop voice';
+  await fetch('/buckl/voice/stop',{method:'POST'});voiceOn=false;document.getElementById('voice').textContent='Start voice';
 }
 </script>
 <script>
 const $=id=>document.getElementById(id);
-let ctx,osc,moving=false,toastT;
+for(const picker of document.querySelectorAll('.trip-picker')){
+  const select=picker.querySelector('select');
+  const choices=picker.querySelector('.picker-choices');
+  const buttons=Array.from(select.options,option=>{
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='picker-option';
+    button.append(option.text);
+    const check=document.createElement('span');
+    check.className='material-symbols-rounded';
+    check.setAttribute('aria-hidden','true');
+    check.textContent='check';
+    button.append(check);
+    button.onclick=()=>{
+      select.value=option.value;
+      sync();
+    };
+    choices.append(button);
+    return button;
+  });
+  function sync(){
+    buttons.forEach((button,index)=>button.setAttribute('aria-pressed',String(index===select.selectedIndex)));
+  }
+  sync();
+  select.closest('label').hidden=true;
+  picker.querySelector('.picker-label').hidden=false;
+  choices.hidden=false;
+}
+let ctx,osc,toastT,statePending=false;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const post=(path,body)=>fetch('/buckl/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})}).then(r=>r.json());
 function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.remove('show'),4500);}
 function pill(id,cls,text){$(id).className='pill '+cls;$(id).lastChild.textContent=text;}
 
-$('sound').onclick=async()=>{ctx=ctx||new AudioContext();await ctx.resume();$('sound').textContent='Alarm sound on';};
+$('sound').onclick=async()=>{ctx=ctx||new AudioContext();await ctx.resume();$('soundState').textContent='On';$('sound').textContent='Sound enabled';$('sound').disabled=true;};
 $('voice').onclick=async()=>{ctx=ctx||new AudioContext();await ctx.resume();voiceOn?stopVoice():startVoice();};
 $('device').onclick=async()=>{$('device').textContent='Linking…';
-  try{const r=await post('voice/device');toast(r.agent_id?('Board agent '+r.agent_id+(r.spoke?': said "Kopilot is connected."':' found but did not speak: '+r.error)):r.error);}
+  try{const r=await post('voice/device');toast(r.agent_id?('Board agent '+r.agent_id+(r.spoke?': said "KopiLot is connected."':' found but did not speak: '+r.error)):r.error);}
   finally{$('device').textContent='Link board voice';}};
 $('ok').onclick=()=>post('acknowledge');
 let phase='predrive';
 $('tripBtn').onclick=async()=>{const a=phase==='driving'?'end':phase==='summary'?'new':'start';await post('trip/'+a);tick();};
 $('pd').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));
   const r=await fetch('/buckl/predrive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(f)});
-  if(!r.ok){toast('Could not score: '+((await r.json()).detail||r.status));return;}$('pdForm').open=false;tick();};
-const ORDER=['predrive','ready','driving','summary'];
-function renderTrip(s){
-  phase=s.phase||'predrive';
-  [...$('steps').children].forEach(li=>{const i=ORDER.indexOf(li.dataset.p),n=ORDER.indexOf(phase);li.className=i===n?'now':i<n?'done':'';});
-  $('tripBtn').textContent=phase==='driving'?'End trip':phase==='summary'?'New trip':'Start trip';
-  $('tripBtn').classList.toggle('on',phase==='driving');
-  $('pdForm').style.display=phase==='predrive'||phase==='ready'?'':'none';
-  const p=s.predrive,m=s.summary;
-  $('tripBody').className='';
-  $('tripBody').innerHTML=
-    phase==='predrive'?'<span class="empty">Kopilot asks 4 questions by voice before the drive. A tap skips.</span>':
-    phase==='ready'?`<div class="verdict ${esc(p.level)}">${esc(p.label)}</div><div>${esc(p.plan)}</div>${(p.reasons||[]).length?'<ul>'+p.reasons.map(r=>`<li>${esc(r)}</li>`).join('')+'</ul>':''}`:
-    phase==='driving'?`<div class="verdict safe" style="color:var(--blue)">Driving · ${esc(s.trip_minutes??0)} min</div><div class="empty">Pre-drive: ${esc(p?p.label:'skipped')}</div>`:
-    m?`<div class="verdict ${m.alerts?(m.microsleep?'high':'caution'):'safe'}">${esc(m.verdict)}</div><ul><li>${esc(m.minutes)} min</li><li>${esc(m.tired)} tired · ${esc(m.microsleep)} microsleeps</li><li>${esc(m.car_check)} Car Checks · ${esc(m.harsh_brake)} harsh brakes</li></ul>`:'';
+  if(!r.ok){toast('Could not score: '+((await r.json()).detail||r.status));return;}tick();};
+let view='home', urgentView=false;
+function showView(next){
+  view=next;
+  for(const key of ['home','trip','drive','car','setup'])$(key+'View').hidden=key!==next;
+  for(const button of document.querySelectorAll('.tab-dock button')){
+    if(button.dataset.view===(next==='drive'||next==='trip'?'home':next))button.setAttribute('aria-current','page');
+    else button.removeAttribute('aria-current');
+  }
 }
-$('check').onclick=()=>{post('car-check');toast('Car Check: hold the warning light steady');};
+function navigate(next){
+  if(urgentView)return;
+  showView(next==='trip'&&phase==='driving'?'drive':next);
+  window.scrollTo(0,0);
+}
+document.querySelectorAll('[data-view]').forEach(button=>button.onclick=()=>navigate(button.dataset.view));
+$('setupTab').onclick=()=>navigate('setup');
+$('openCheck').onclick=()=>navigate('trip');
+$('endDrive').onclick=async()=>{await post('trip/end');tick();};
+function renderTrip(s){
+  const previous=phase;
+  phase=s.phase||'predrive';
+  if(!urgentView&&phase!==previous){
+    if(phase==='driving')showView('drive');
+    else if(phase==='summary'||phase==='ready')showView('trip');
+    else if(previous==='summary')showView('home');
+  }
+  document.body.classList.toggle('driving',phase==='driving');
+  $('openCheck').textContent=phase==='driving'?'Resume drive watch':phase==='summary'?'View trip summary':phase==='ready'?'View readiness result':'Start drive watch';
+  $('tripHeading').textContent={predrive:'Before you drive',ready:'Readiness result',driving:'Drive watch',summary:'Trip summary'}[phase]||'Trip';
+  $('tripView').dataset.phase=phase;
+  $('tripBtn').textContent=phase==='driving'?'End drive':phase==='summary'?'Done':phase==='predrive'?'Skip check and start':'Start drive';
+  $('tripBtn').classList.toggle('primary',phase==='ready'||phase==='summary');
+  $('tripBtn').classList.toggle('secondary',phase!=='ready'&&phase!=='summary');
+  $('pdForm').style.display=phase==='predrive'?'':'none';
+  const p=s.predrive,m=s.summary;
+  const summaryRows=m?[
+    ['Duration',m.minutes+' min'],['Fatigue alerts',m.tired],['Microsleeps',m.microsleep],
+    ['Car Checks',m.car_check],['Harsh brakes',m.harsh_brake]
+  ].map(([label,value])=>`<div class="setup-row trip-stat"><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join(''):'';
+  $('tripBody').innerHTML=
+    phase==='predrive'?'<p class="trip-intro">Answer four questions before starting the trip.</p>':
+    phase==='ready'&&p?`<section class="setup-group"><h3>Assessment</h3><div class="setup-card trip-result"><div class="verdict ${esc(p.level)}">${esc(p.label)}</div><p>${esc(p.plan)}</p>${(p.reasons||[]).length?'<ul>'+p.reasons.map(r=>`<li>${esc(r)}</li>`).join('')+'</ul>':''}</div></section>`:
+    phase==='driving'?`<p class="trip-intro">Driving for ${esc(s.trip_minutes??0)} min</p>`:
+    m?`<section class="setup-group"><h3>Trip results</h3><div class="setup-card trip-result"><div class="verdict ${m.alerts?(m.microsleep?'high':'caution'):'safe'}">${esc(m.verdict)}</div></div><dl class="setup-card">${summaryRows}</dl></section>`:'';
+
+}
+let scanPending=false, scanResult=null, resultPending=false;
+function renderCarResult(result){
+  const readable=result.readable;
+  const error=result.label==='error';
+  $('carResultTitle').textContent=readable?result.title:error?'Scan unavailable':'Could not read the light';
+  $('carResultIcon').classList.toggle('stop',result.urgency==='stop');
+  const tone=['stop','soon','monitor'].includes(result.urgency)?result.urgency:'';
+  $('car').innerHTML=`<div class="car-advice ${tone}">${readable?`<strong class="urg">${esc(result.urgency_label)}</strong>`:''}<p>${esc(result.advice)}</p></div>${result.disclaimer?`<p class="note">${esc(result.disclaimer)}</p>`:''}`;
+  $('retryScan').textContent=readable?'Scan another light':'Try again';
+  $('carScan').hidden=true;
+  $('carResult').hidden=false;
+  if(view==='car')$('carResultTitle').focus();
+}
+$('retryScan').onclick=()=>{
+  $('carResult').hidden=true;
+  $('carScan').hidden=false;
+  $('check').focus();
+};
+$('lastCarResult').onclick=()=>{if(scanResult)renderCarResult(scanResult);};
+$('check').onclick=async()=>{
+  if(scanPending)return;
+  scanPending=true;
+  $('check').disabled=true;
+  $('check').textContent='Scanning...';
+  $('scanStatus').textContent='Hold the warning light steady.';
+  $('carScan').setAttribute('aria-busy','true');
+  try{
+    const response=await fetch('/buckl/car-check',{method:'POST'});
+    if(!response.ok)throw new Error('Scan failed');
+    const result=await response.json();
+    if(!result.label)throw new Error('Missing result');
+    scanResult=result;
+    $('lastCarResult').hidden=false;
+    renderCarResult(result);
+  }catch{
+    renderCarResult({label:'error',advice:'The scan did not finish. Check the camera connection and try again.'});
+  }finally{
+    scanPending=false;
+    $('carScan').removeAttribute('aria-busy');
+    $('scanStatus').textContent='';
+    $('check').textContent='Scan warning light';
+  }
+};
 $('recal').onclick=()=>post('recalibrate-motion');
 
 function alarm(on){
@@ -259,21 +559,37 @@ function alarm(on){
   if(!on&&osc){clearInterval(osc._t);osc.stop();osc=null;}
 }
 async function tick(){
+  if(statePending)return;
+  statePending=true;
   try{
-    const s=await (await fetch('/buckl/state')).json();
-    const label=s.mode==='car_check'?'Car Check':s.alarm?'Microsleep: wake up':
-      {alert:'Alert',tired:'Getting tired',microsleep:'Eyes closed',lost:"Can't see your eyes"}[s.driver_state]||s.driver_state;
-    $('label').textContent=label;
-    $('bannerSub').textContent=s.countdown_seconds!=null?`Alerting contact in ${Math.ceil(s.countdown_seconds)} s`:s.emergency_sms?'Contact alerted (simulated)':({predrive:'Pre-drive check',ready:'Ready to start',driving:'Driving',summary:'Trip ended'}[s.phase]||'');
-    $('banner').className=s.mode==='car_check'?'car_check':s.alarm?'alarm':s.driver_state;
-    renderTrip(s);
+    const response=await fetch('/buckl/state');
+    if(!response.ok)throw new Error('State unavailable');
+    const s=await response.json();
     const urgent=s.alarm||s.countdown_seconds!=null;
+    const label=urgent?'Wake up':s.mode==='car_check'?'Car Check':
+      {alert:'Alert',tired:'Getting tired',microsleep:'Eyes closed',lost:"Can't see your eyes"}[s.driver_state]||s.driver_state;
+    if($('label').textContent!==label)$('label').textContent=label;
+    $('bannerSub').textContent=s.countdown_seconds!=null?`Alerting contact in ${Math.ceil(s.countdown_seconds)} s`:s.emergency_sms?'Contact alerted (simulated)':({predrive:'Pre-drive check',ready:'Ready to start',driving:'Driving',summary:'Trip ended'}[s.phase]||'');
+    $('banner').className=urgent?'alarm':s.mode==='car_check'?'car_check':s.driver_state;
+    if(urgent!==urgentView){
+      urgentView=urgent;
+      document.body.classList.toggle('show-alarm',urgent);
+      $('driveView').classList.toggle('urgent-view',urgent);
+      showView(urgent||s.phase==='driving'?'drive':s.phase==='summary'?'trip':'home');
+      window.scrollTo(0,0);
+    }
+    renderTrip(s);
+    $('homeStatus').textContent=s.board?.online?'Board connected':s.face_visible?'Camera ready':'Check camera and board';
+    $('driveTracking').textContent=s.face_visible?'Eyes tracked':'Eyes not tracked';
+    $('driveSound').textContent=ctx?.state==='running'?'Alarm sound on':'Alarm sound off';
+    $('driveTime').textContent=(s.trip_minutes??0)+' min';
+    $('driveClosed').textContent=(Number(s.closed_seconds)||0).toFixed(1)+' s';
     alarm(urgent);$('ok').classList.toggle('urgent',urgent);
 
-    const eye=Number(s.eye_closed)||0;
-    $('eyeVal').textContent=eye.toFixed(2);$('eyeBar').style.width=Math.min(100,eye*100)+'%';
-    $('eyeBar').style.background=eye>.7?'var(--bad)':eye>.45?'var(--warn)':'var(--ok)';
-    $('fpsChip').textContent=(Number(s.fps)||0).toFixed(1)+' fps';
+    const fps=Number(s.fps)||0;
+    $('scanCamera').textContent=s.errors.camera?'Camera unavailable':fps>0?'Live camera':'Connecting to camera...';
+    $('check').disabled=scanPending||!s.car_check_ready||!!s.errors.camera||!$('frame').naturalWidth;
+    if(!scanPending)$('scanStatus').textContent=s.car_check_ready?'':'Car Check classifier unavailable. See Setup.';
     $('sPerclos').textContent=(Number(s.perclos)||0).toFixed(2);
     $('sClosed').textContent=(Number(s.closed_seconds)||0).toFixed(1)+'s';
     $('sYawns').textContent=s.yawns??0;$('sBrakes').textContent=s.recent_harsh_brakes??0;
@@ -282,24 +598,43 @@ async function tick(){
     const live=v==='live'||v.startsWith('device agent');
     $('voiceState').textContent=v.startsWith('device agent')?'Board connected · '+v.slice(13):v==='live'?'Laptop voice live':v||'Not connected';
     $('orb').classList.toggle('on',live);
-    pill('pVoice',live?'on':v&&v!=='not started'?'warn':'',live?(v==='live'?'Laptop voice':'Board voice'):'Voice off');
-    pill('pCam',s.errors.camera?'bad':s.face_visible?'on':'warn',s.errors.camera?'Camera error':s.face_visible?'Face tracked':'No face');
-    pill('pCar',s.car_check_ready?'on':'',s.car_check_ready?'Car Check ready':'Car Check off');
-    pill('pBoard',s.board&&s.board.online?'on':'warn',s.board&&s.board.online?'Board online':'Board offline');
+    pill('pVoice',live?'on':v&&v!=='not started'?'warn':'',live?(v==='live'?'Laptop':'Board'):'Off');
+    pill('pCam',s.errors.camera?'bad':s.face_visible?'on':'warn',s.errors.camera?'Error':s.face_visible?'Tracking':'No face');
+    pill('pCar',s.car_check_ready?'on':'',s.car_check_ready?'Ready':'Unavailable');
+    pill('pBoard',s.board&&s.board.online?'on':'warn',s.board&&s.board.online?'Connected':'Offline');
 
     $('facts').innerHTML=[['Motion source',s.moving_source],['Tilt',s.tilt_deg+'°'],
       ...Object.entries(s.errors).filter(([,v])=>v).map(([k,v])=>[k+' error',v,'err'])]
       .map(([k,v,c])=>`<dt>${esc(k)}</dt><dd class="${c||''}">${esc(v)}</dd>`).join('');
     $('events').innerHTML=s.events.length?s.events.slice().reverse().map(e=>`<li><time>${esc(e.at.slice(11,19))}</time><span>${esc(e.kind)}${e.label?' · '+esc(e.label):''}</span></li>`).join(''):'<li class="empty">No events yet.</li>';
-    $('frame').src='/buckl/frame.jpg?'+Date.now();
-  }catch(e){$('label').textContent='Backend not reachable';$('banner').className='lost';}
+    if(view==='car'&&!$('carScan').hidden)$('frame').src='/buckl/frame.jpg?'+Date.now();
+    if(view==='drive'&&!urgent){
+      $('driveFrame').src='/buckl/frame.jpg?'+Date.now();
+    }
+  }catch(e){
+    $('label').textContent='Backend not reachable';
+    $('check').disabled=true;
+    $('scanCamera').textContent='Server unavailable';
+    $('bannerSub').textContent='';
+    $('banner').className='lost';
+  }finally{statePending=false;}
 }
 async function car(){
-  const s=await (await fetch('/buckl/car-check-result')).json().catch(()=>null);
-  if(!s||!s.label)return;
-  $('car').className='';
-  $('car').innerHTML=s.readable?`<b>${esc(s.title)}</b><br><span class="urg">${esc(s.urgency_label)}</span><p>${esc(s.advice)}</p><p class="note">${esc(s.disclaimer)}</p>`
-    :`<p>${esc(s.advice)}</p>${s.error?`<p class="note">${esc(s.error)}</p>`:''}`;
+  if(view!=='car'||scanPending||resultPending)return;
+  resultPending=true;
+  try{
+    const response=await fetch('/buckl/car-check-result');
+    if(!response.ok)return;
+    const result=await response.json();
+    if(scanPending||!result.label)return;
+    if(scanResult&&Date.parse(result.at)<=Date.parse(scanResult.at))return;
+    scanResult=result;
+    $('lastCarResult').hidden=false;
+  }catch{
+    // The scan button can be retried independently of the last-result lookup.
+  }finally{
+    resultPending=false;
+  }
 }
 setInterval(tick,300);setInterval(car,1000);tick();
 </script></body></html>
