@@ -620,3 +620,53 @@ def test_tyre_check_falls_back_to_laptop_camera_shows_photo_and_speaks(monkeypat
     assert client.post('/buckl/car-check/tyre/rear_left').json()['camera'] == 'board'
     time.sleep(.1)
     assert any(line.startswith('rear left: Photo taken') for line in service.speaker.said)
+
+def test_tyre_tap_records_repeatable_wheels_and_rejects_motion(monkeypatch):
+    monkeypatch.setenv('BUCKL_NO_AUTOSTART', '1')
+    from buckl.server import create_app
+    from buckl.device.screen import screen_for
+    service, _ = make_service()
+    moving = True
+    peak = 800
+
+    def listen(ms, mode):
+        assert ms == 6000 and mode == 'tyre'
+        frames = [{'r': 180, 'f': 0, 'b': [0] * 32} for _ in range(60)]
+        for i in (12, 26, 41):
+            frames[i] = {'r': 2200, 'f': peak, 'b': [20] * 32}
+        imu = [[0, 0, 16384] for _ in frames]
+        if moving:
+            imu[20] = [10000, 0, 16384]
+        return {'frames': frames, 'imu': imu, 'ms': ms}
+
+    service.board.listen = listen
+    client = TestClient(create_app(service))
+    assert client.post('/buckl/tyre-tap/start', headers={'Origin': 'https://example.com'}).status_code == 403
+    assert client.post('/buckl/tyre-tap/start').json()['wheel'] == 'front_left'
+    assert screen_for(service.state())['title'] == 'TYRE TAP'
+    rejected = client.post('/buckl/tyre-tap/take').json()
+    assert rejected['last_take']['reason'] == 'board_moved' and rejected['wheels'] == {}
+    moving = False
+    first = client.post('/buckl/tyre-tap/take').json()
+    assert first['wheels']['front_left']['take_count'] == 1 and first['wheel'] == 'front_left'
+    assert len(first['wheels']['front_left']['trace']) == 24
+    peak = 1100
+    inconsistent = client.post('/buckl/tyre-tap/take').json()
+    assert inconsistent['last_take']['reason'] == 'inconsistent'
+    assert inconsistent['wheels']['front_left']['take_count'] == 1
+    peak = 800
+    client.post('/buckl/tyre-tap/take')
+    assert client.post('/buckl/tyre-tap/take').json()['wheel'] == 'front_right'
+    peak = 1200
+    import time
+    assert service.press_button()['action'] == 'tyre_tap_capture'
+    for _ in range(100):
+        if 'front_right' in service.tyre_tap.snapshot()['wheels']:
+            break
+        time.sleep(.01)
+    second = client.post('/buckl/tyre-tap/take').json()
+    assert second['comparison']['differences'] == [['front_left', 'front_right']]
+    client.post('/buckl/tyre-tap/finish')
+    assert not service.state()['tyre_tap']['active']
+    service.start_trip()
+    assert client.post('/buckl/tyre-tap/start').status_code == 409

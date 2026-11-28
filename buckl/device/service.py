@@ -12,6 +12,7 @@ from .agora import VoiceAgent
 from .carcheck import finding_for, make_classifier
 from .eyes import EyeConfig, EyeEngine, Signal
 from .motion import MotionTracker
+from .tyre_tap import TyreTap
 from . import walkaround as wa
 
 COUNTDOWN_S = 10
@@ -59,6 +60,8 @@ class BucklService:
         self.motion = MotionTracker()
         self.lock = threading.Lock()
         self.frame_lock = threading.Lock()
+        self.audio_lock = threading.Lock()
+        self.tyre_tap = TyreTap()
         self.last_jpeg: bytes | None = None
         self.moving = False                          # office demo: toggled, labelled simulated
         self.countdown_until: float | None = None
@@ -156,6 +159,7 @@ class BucklService:
             return {'phase': 'driving', 'started': False}
         self.phase, self.moving, self.summary = 'driving', True, None
         self.trip_started, self.trip_counts = time.time(), {}
+        self.tyre_tap.finish()
         self.walkaround = None                       # the walkaround belongs before the trip; results were spoken
         with self.lock:
             self.eyes.set_moving(True)
@@ -188,6 +192,15 @@ class BucklService:
     def press_button(self):
         """The ESP-Mosaico AI button (short press). Its meaning follows the journey stage."""
         s = self.state()
+        tap = s['tyre_tap']
+        if tap['active'] and s['phase'] != 'driving' and not (s['alarm'] or s['countdown_seconds'] is not None):
+            if tap['busy']:
+                return {'action': 'tyre_tap_busy'}
+            if not tap['wheel']:
+                self.tyre_tap.finish()
+                return {'action': 'tyre_tap_finished'}
+            threading.Thread(target=self._board_tyre_tap, daemon=True).start()
+            return {'action': 'tyre_tap_capture'}
         walk = self.walkaround
         if walk and walk['step'] != 'done' and s['phase'] in ('predrive', 'ready'):
             step = walk['step']                     # a tap runs the current walkaround step
@@ -367,11 +380,31 @@ class BucklService:
             self._event('walkaround_engine', label=finding['label'])
         return finding
 
+    def _listen_on_board(self, ms, **options):
+        if not self.audio_lock.acquire(blocking=False):
+            raise RuntimeError('The board microphone is already in use.')
+        try:
+            return self.board.listen(ms, **options)
+        finally:
+            self.audio_lock.release()
+
+    def capture_tyre_tap(self):
+        if self.phase == 'driving':
+            raise RuntimeError('Park and end the drive before recording.')
+        self.tyre_tap.capture(self._listen_on_board)
+
+    def _board_tyre_tap(self):
+        try:
+            self.capture_tyre_tap()
+        except RuntimeError:
+            # A second tap or a trip start can race the background worker.
+            return
+
     def sample_engine(self, ms=4000):
         if not getattr(self.board, 'configured', False) or not hasattr(self.board, 'listen'):
             return {'label': 'error', 'advice': 'Engine listening needs the ESP-Mosaico board.'}
         try:
-            data = self.board.listen(ms)
+            data = self._listen_on_board(ms)
             label, features = wa.classify_sound(data)
             finding = wa.sound_finding(label, features)
         except Exception as error:
@@ -436,6 +469,7 @@ class BucklService:
             'board': self.board_status(),
             'walkaround': self.walkaround_report() if self.walkaround else None,
             'lang': self.lang,
+            'tyre_tap': self.tyre_tap.snapshot(),
         }
 
     # ---- loops ------------------------------------------------------------------------------

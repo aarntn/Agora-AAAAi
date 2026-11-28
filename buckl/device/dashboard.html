@@ -286,6 +286,14 @@
   .inspection-meter span { display: block; height: 100%; width: 40%; background: var(--blue); animation: listening 1.2s ease-in-out infinite alternate }
   @keyframes listening { from { transform: translateX(0) } to { transform: translateX(150%) } }
   @media(prefers-reduced-motion:reduce) { .inspection-meter span { animation: none; width: 100% } }
+  .tap-map { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px }
+  .tap-map button[data-next] { border-color: #6586af }
+  .tap-map button small { color: var(--muted); flex: none; font-variant-numeric: tabular-nums }
+  .tap-map .picker-option:disabled { opacity: .85 }
+  .tap-trace { margin: 16px 0 0 }
+  .tap-trace figcaption { display: flex; justify-content: space-between; gap: 6px; font-size: 13px }
+  #tapBars { display: grid; grid-template-columns: repeat(24,minmax(0,1fr)); align-items: end; gap: 3px; height: 56px; margin-top: 10px }
+  #tapBars span { border-radius: 3px 3px 0 0; background: var(--blue); min-height: 2px }
 </style></head>
 <body><div class="wrap">
 <header class="app-header">
@@ -359,6 +367,7 @@
         <button class="home-row" type="button" data-car-mode="warning"><span class="tile sky"><span class="material-symbols-rounded" aria-hidden="true">photo_camera</span></span><span><strong>Scan a warning light</strong><small>Read a supported dashboard symbol</small></span><span aria-hidden="true">&rsaquo;</span></button>
         <button class="home-row" type="button" data-car-mode="tyre"><span class="tile sky"><span class="material-symbols-rounded" aria-hidden="true">tire_repair</span></span><span><strong>Check a tyre</strong><small>Choose a wheel and capture a photo</small></span><span aria-hidden="true">&rsaquo;</span></button>
         <button class="home-row" type="button" data-car-mode="engine"><span class="tile sky"><span class="material-symbols-rounded" aria-hidden="true">volume_up</span></span><span><strong>Listen to the engine</strong><small>4 seconds &middot; ESP-Mosaico &middot; Experimental</small></span><span aria-hidden="true">&rsaquo;</span></button>
+        <button class="home-row" type="button" data-car-mode="tap"><span class="tile sky"><span class="material-symbols-rounded" aria-hidden="true">tire_repair</span></span><span><strong>Tyre Tap Replay</strong><small>Compare repeated taps across wheels</small></span><span aria-hidden="true">&rsaquo;</span></button>
       <details class="surface walkaround">
         <summary>Pre-drive walkaround <span id="walkProgress">Tyres, dashboard, engine</span></summary>
         <p class="note" id="walkInstruction">Park safely before you start.</p>
@@ -410,6 +419,30 @@
           <p class="note" id="inspectionDisclaimer"></p>
         </div>
         <button class="btn primary full" type="button" id="inspectionRun">Run check</button>
+      </section>
+      <section id="carTap" aria-labelledby="tapHeading" hidden>
+        <button class="round back" type="button" data-car-mode="hub" aria-label="Back to Car Check"><span class="material-symbols-rounded" aria-hidden="true">arrow_back</span></button>
+        <h2 id="tapHeading" tabindex="-1">Tyre Tap Replay</h2>
+        <p class="intro">Park with the engine off. Hold the ESP-Mosaico steady near the tread, then gently tap the tyre three times after recording starts.</p>
+        <div id="tapMap" class="tap-map" role="group" aria-label="Wheel recordings">
+          <button type="button" class="picker-option" data-tap-wheel="front_left"><span>Front left</span><small>0/2</small></button>
+          <button type="button" class="picker-option" data-tap-wheel="front_right"><span>Front right</span><small>0/2</small></button>
+          <button type="button" class="picker-option" data-tap-wheel="rear_left"><span>Rear left</span><small>0/2</small></button>
+          <button type="button" class="picker-option" data-tap-wheel="rear_right"><span>Rear right</span><small>0/2</small></button>
+        </div>
+        <section class="surface tap-capture" aria-labelledby="tapStep">
+          <h2 id="tapStep">Connect the board</h2>
+          <p id="tapStatus" class="note" role="status"></p>
+          <div class="inspection-meter" id="tapMeter" hidden><span></span></div>
+          <button class="btn primary full" type="button" id="tapAction" disabled>Start Tyre Tap</button>
+          <button class="btn secondary full" type="button" id="tapFinish" hidden>Finish comparison</button>
+        </section>
+        <figure class="surface tap-trace" id="tapTrace" hidden>
+          <figcaption><strong id="tapTraceTitle"></strong><span id="tapFrequency"></span></figcaption>
+          <div id="tapBars" aria-hidden="true"></div>
+        </figure>
+        <p id="tapComparison" class="note"></p>
+        <p class="note">Experimental sound comparison. Use a pressure gauge to check tyre pressure.</p>
       </section>
     </section>
     <section class="view" id="setupView" hidden>
@@ -652,6 +685,7 @@ function setCarMode(mode){
   carMode=mode;
   $('carHub').hidden=mode!=='hub';
   $('carWarning').hidden=mode!=='warning';
+  $('carTap').hidden=mode!=='tap';
   $('carInspection').hidden=!checkCopy[mode];
   if(checkCopy[mode]){
     $('inspectionHeading').textContent=checkCopy[mode].title;
@@ -663,6 +697,7 @@ function setCarMode(mode){
     updateInspectionControls();
     $('inspectionHeading').focus();
   }else if(mode==='hub')$('carHeading').focus();
+  else if(mode==='tap')$('tapHeading').focus();
 }
 document.querySelectorAll('[data-car-mode]').forEach(button=>button.onclick=()=>setCarMode(button.dataset.carMode));
 $('inspectionRun').onclick=async()=>{
@@ -760,6 +795,84 @@ function alarm(on){
 }
 let walkAction='start', walkPending=false, walkMarkup='', languagePending=false;
 const wheelNames={front_left:'Front left',front_right:'Front right',rear_left:'Rear left',rear_right:'Rear right'};
+let tapAction='start', tapPending=false, tapSelected=null, tapResult=null;
+const tapErrors={
+  board_moved:'The board moved. Hold it steady and try again.',
+  tap_count:'The recording did not contain three clear taps. Try again.',
+  inconsistent:'The two takes differed. The latest take is saved. Repeat this wheel.',
+  incomplete_capture:'The recording was incomplete. Try again.',
+  capture_failed:'The board could not record. Check its connection and try again.'
+};
+function showTapTrace(result){
+  const recorded=Object.keys(result?.wheels||{});
+  const wheel=recorded.includes(tapSelected)?tapSelected:recorded.at(-1);
+  const sample=result?.wheels[wheel];
+  for(const button of document.querySelectorAll('[data-tap-wheel]')){
+    const key=button.dataset.tapWheel;
+    button.querySelector('small').textContent=(result?.wheels[key]?.take_count||0)+'/2';
+    button.disabled=!result?.wheels[key];
+    button.toggleAttribute('data-next',key===result?.wheel);
+    button.setAttribute('aria-pressed',String(key===wheel));
+  }
+  $('tapTrace').hidden=!sample;
+  if(!sample)return;
+  $('tapTraceTitle').textContent=wheelNames[wheel]+' ? latest take';
+  $('tapFrequency').textContent=sample.peak_hz+' Hz median peak';
+  $('tapBars').innerHTML=sample.trace.map(value=>`<span style="height:${Math.max(0,Math.min(100,Number(value)||0))}%"></span>`).join('');
+}
+document.querySelectorAll('[data-tap-wheel]').forEach(button=>{
+  button.onclick=()=>{
+    tapSelected=button.dataset.tapWheel;
+    showTapTrace(tapResult);
+  };
+});
+function renderTyreTap(state){
+  const result=state.tyre_tap;
+  if(result&&JSON.stringify(result)!==JSON.stringify(tapResult)){
+    tapResult=result;
+    showTapTrace(result);
+  }
+  const busy=tapPending||result?.busy;
+  const active=result?.active;
+  tapAction=active?'take':'start';
+  const count=result?.wheels?.[result.wheel]?.take_count||0;
+  $('tapStep').textContent=active?(result.wheel?wheelNames[result.wheel]+' ? take '+(count+1)+' of 2':'All four wheels recorded'):'Capture two takes per wheel';
+  $('tapAction').hidden=active&&!result.wheel;
+  $('tapAction').disabled=busy||state.phase==='driving'||!state.board?.online;
+  $('tapFinish').hidden=!active;
+  $('tapFinish').disabled=busy;
+  $('tapMeter').hidden=!busy;
+  $('tapAction').textContent=busy?'Recording...':active?'Record 6 seconds':'Start Tyre Tap';
+  $('tapStatus').textContent=state.phase==='driving'?'End the drive before recording.':
+    busy?'Tap the tread three times and hold the board steady.':
+    !state.board?.online?'Connect the ESP-Mosaico board to record.':
+    tapErrors[result?.last_take?.reason]||(active&&result.wheel?'Start recording here or tap the board screen.':'');
+  const comparison=result?.comparison;
+  const different=comparison?.differences?.map(([a,b])=>wheelNames[a]+' and '+wheelNames[b]);
+  $('tapComparison').textContent=(comparison?.count||0)<2?'Record at least two wheels to compare their taps.':
+    different.length?'Different peak frequencies: '+different.join('; ')+'. Repeat the comparison or check with a gauge.':
+    'No large peak-frequency differences in the recorded takes.';
+}
+async function runTyreTap(action){
+  if(tapPending)return;
+  tapPending=true;
+  if(inspectionState)renderTyreTap(inspectionState);
+  try{
+    const response=await fetch('/buckl/tyre-tap/'+action,{method:'POST'});
+    const result=await response.json();
+    if(!response.ok)throw new Error(result.detail||'Tyre Tap failed.');
+    if(action==='start')tapSelected=null;
+    inspectionState={...inspectionState,tyre_tap:result};
+  }catch(error){
+    toast(error.message||'Tyre Tap failed. Try again.');
+  }finally{
+    tapPending=false;
+    if(inspectionState)renderTyreTap(inspectionState);
+  }
+}
+$('tapAction').onclick=()=>runTyreTap(tapAction);
+$('tapFinish').onclick=()=>runTyreTap('finish');
+
 function renderWalkaround(state){
   const report=state.walkaround;
   const step=report?.step;
@@ -887,6 +1000,7 @@ async function tick(){
     renderWalkaround(s);
     inspectionState=s;
     updateInspectionControls();
+    renderTyreTap(s);
     $('languageEn').setAttribute('aria-pressed',String(s.lang!=='ms'));
     $('languageMs').setAttribute('aria-pressed',String(s.lang==='ms'));
     $('homeStatus').textContent=s.board?.online?'Board connected':s.face_visible?'Camera ready':'Check camera and board';

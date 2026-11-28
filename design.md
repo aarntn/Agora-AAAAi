@@ -53,3 +53,7 @@ Car includes a parked walkaround for four tyres, a dashboard warning light, and 
 ## Car Check home
 
 The Car tab uses the Dormathon Car Check home and listening flow as references. It opens separate warning-light, tyre-photo, and experimental engine-sound checks. Standalone tyre and engine checks leave guided walkaround progress unchanged. Engine listening uses the board's mic and IMU; tyre inspection uses a still photo. [Car Check](https://www.figma.com/design/YQotwkLvWP68ht9GzTbpf0/Dormathon?node-id=29-245) ? [Listening screen](https://www.figma.com/design/YQotwkLvWP68ht9GzTbpf0/Dormathon?node-id=30-280)
+
+## Tyre Tap Replay
+
+A parked four-wheel recording uses the ESP-Mosaico microphone spectrum and accelerometer. Each wheel advances after two similar three-tap takes. The board shows the current wheel and accepts a touchscreen tap to start recording. The browser shows the latest amplitude trace for each wheel and compares repeated peak-frequency measurements. The board API returns features, so replay is visual. The thresholds are experimental and do not estimate tyre pressure.

@@ -247,6 +247,24 @@ def build_router(service) -> APIRouter:
         if service.phase == 'driving':
             raise HTTPException(409, 'Park and end the drive before running this check.')
 
+    @local.post('/tyre-tap/{action}')
+    def tyre_tap(action: str):
+        if action not in ('start', 'take', 'finish'):
+            raise HTTPException(404, 'Unknown Tyre Tap action.')
+        require_parked_check()
+        if action != 'finish' and (not service.board.configured or not hasattr(service.board, 'listen')):
+            raise HTTPException(503, 'Connect the ESP-Mosaico board before recording.')
+        try:
+            if action == 'start':
+                service.tyre_tap.start()
+            elif action == 'take':
+                service.capture_tyre_tap()
+            else:
+                service.tyre_tap.finish()
+        except RuntimeError as error:
+            raise HTTPException(409, str(error)) from error
+        return service.tyre_tap.snapshot()
+
     @local.post('/car-check/tyre/{position}')
     def inspect_tyre(position: str):
         require_parked_check()

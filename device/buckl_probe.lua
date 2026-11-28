@@ -132,7 +132,7 @@ end)
 local audio_ok, audio = pcall(require, "audio")
 local system = require("system")
 
-local function listen(ms)
+local function listen(ms, tyre_mode)
   if not audio_ok then error("no audio module") end
   local input, err = audio.open_input({ sample_rate = 16000, channels = 1, bits = 16 })
   if not input then error("microphone: " .. tostring(err)) end
@@ -150,7 +150,8 @@ local function listen(ms)
       vib[#vib + 1] = { s.accel.x, s.accel.y, s.accel.z }
       if #frames % 3 == 1 then        -- live bars on the board's screen (screen job draws them)
         pcall(sync.queue_send, "buckl_scr", json.encode({
-          title = "LISTENING", color = "#0A9DFF", line = "Hold me near the engine",
+          title = tyre_mode and "TAP TYRE" or "LISTENING", color = "#0A9DFF",
+          line = tyre_mode and "Tap the tread 3 times" or "Hold me near the engine",
           hint = string.format("%d s", (ms - (system.millis() - t0)) // 1000 + 1), bars = sp.bands }), 0)
       end
     end
@@ -164,7 +165,8 @@ end
 app:get("/listen", function(req)
   local ms = math.tointeger(tonumber((req.query or {}).ms or "") or 4000) or 4000
   if ms < 1000 then ms = 1000 elseif ms > 8000 then ms = 8000 end
-  local ok, result = pcall(listen, ms)
+  local tyre_mode = (req.query or {}).mode == "tyre"
+  local ok, result = pcall(listen, ms, tyre_mode)
   if not ok then return { json = { ok = false, error = tostring(result) }, status = 500 } end
   return { json = result }
 end)

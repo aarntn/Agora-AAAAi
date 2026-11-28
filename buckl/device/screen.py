@@ -16,6 +16,19 @@ def _screen_en(s, car=None):
     """Everything the board's screen needs, flat and short (fits small LCD fonts)."""
     phase = s.get('phase', 'driving')
     base = {'phase': phase, 'alarm': False, 'countdown': None, 'perclos': s['perclos'], 'fps': s['fps']}
+    tap = s.get('tyre_tap', {})
+    if tap.get('active') and phase != 'driving' and not (s['alarm'] or s['countdown_seconds'] is not None):
+        wheel = tap['wheel']
+        last = tap.get('last_take') or {}
+        if not wheel:
+            return base | {'state': 'tyre_tap', 'title': 'TYRE TAP DONE', 'color': '#0A9DFF',
+                           'line': 'Compare on laptop', 'hint': 'Tap: exit Tyre Tap'}
+        count = tap['wheels'].get(wheel, {}).get('take_count', 0)
+        retry = last.get('wheel') == wheel and last.get('reason')
+        hint = ('Tap: retry' if retry else 'Tap: record 3 taps')
+        return base | {'state': 'tyre_tap', 'title': 'TYRE TAP', 'color': '#0A9DFF',
+                       'line': wheel.replace('_', ' ').title() + f' - take {count + 1}/2',
+                       'hint': 'Hold still' if tap['busy'] else hint}
     walk = s.get('walkaround')
     if walk and walk.get('started') and phase in ('predrive', 'ready') and s['mode'] != 'car_check':
         return base | walkaround_screen(walk)
@@ -87,6 +100,10 @@ MS = {
     'READY TO DRIVE': 'SEDIA MEMANDU', 'BREAK FIRST': 'REHAT DULU', "DON'T DRIVE": 'JANGAN MEMANDU',
     'TRIP DONE': 'PERJALANAN TAMAT', 'ALERT': 'BERJAGA', 'TIRED': 'MENGANTUK', 'EYES CLOSED': 'MATA TERTUTUP',
     'NO FACE': 'TIADA WAJAH', 'WAKE UP': 'BANGUN', 'CAR CHECK': 'SEMAKAN KERETA',
+    'TYRE TAP': 'KETUK TAYAR', 'TYRE TAP DONE': 'RAKAMAN TAMAT',
+    'Compare on laptop': 'Banding pada komputer', 'Tap: exit Tyre Tap': 'Sentuh: keluar',
+    'Tap: retry': 'Sentuh: cuba lagi', 'Tap: record 3 taps': 'Sentuh: mula 3 ketukan',
+    'Hold still': 'Pegang dengan stabil',
     'CAR WALKAROUND': 'PERIKSA KERETA', 'CAR CHECKED': 'KERETA DIPERIKSA',
     'Contact alerted (demo). Pull over.': 'Kenalan dimaklumkan (demo). Berhenti di tepi.',
     'Show the warning light, tap screen': 'Tunjuk lampu amaran, sentuh skrin',
@@ -116,6 +133,9 @@ def _ms(text):
     m = re.fullmatch(r'(\d+) min [^\d]+ (\d+) alerts', text)
     if m:
         return f'{m.group(1)} min - {m.group(2)} amaran'
+    m = re.fullmatch(r'(Front Left|Front Right|Rear Left|Rear Right) - take ([12])/2', text)
+    if m:
+        return f'{TYRE_MS[m.group(1).lower()].title()} - rakaman {m.group(2)}/2'
     m = re.fullmatch(r'Hold me at the (.+) tyre', text)
     if m:
         return f'Pegang saya di tayar {TYRE_MS.get(m.group(1), m.group(1))}'

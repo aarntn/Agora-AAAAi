@@ -48,11 +48,14 @@ class Board:
         data = self._get('/button').json()
         return int(data['presses']) if data.get('ok') else None
 
-    def listen(self, ms: int = 4000) -> dict:
+    def listen(self, ms: int = 4000, *, mode: str = 'engine') -> dict:
         """Car Walkaround: the board's microphone spectrum + IMU for `ms` (Lua route /listen)."""
-        response = self.http.get(f'{self.base}/api/lua/buckl/listen', params={'ms': int(ms)},
-                                 timeout=ms / 1000 + 10)
-        response.raise_for_status()
+        try:
+            response = self.http.get(f'{self.base}/api/lua/buckl/listen', params={'ms': int(ms), 'mode': mode},
+                                     timeout=ms / 1000 + 10)
+            response.raise_for_status()
+        except httpx.HTTPError as error:
+            raise RuntimeError('Board audio request failed.') from error
         data = response.json()
         if not data.get('ok'):
             raise RuntimeError(data.get('error') or 'listen failed')
