@@ -599,3 +599,24 @@ def test_standalone_vehicle_checks_do_not_start_a_walkaround(monkeypatch):
     assert service.walkaround is None
     service.start_trip()
     assert client.post('/buckl/car-check/engine').status_code == 409
+
+
+def test_tyre_check_falls_back_to_laptop_camera_shows_photo_and_speaks(monkeypatch):
+    """Board offline -> laptop camera; the photo is served back for the result card; Kopilot reads the result."""
+    import time
+    monkeypatch.setenv('BUCKL_NO_AUTOSTART', '1')
+    monkeypatch.delenv('ANTHROPIC_API_KEY', raising=False)
+    from buckl.server import create_app
+    service, _ = make_service()
+    service.frames = type('Webcam', (), {'shot': lambda self: b'\xff\xd8laptop'})()
+    client = TestClient(create_app(service))
+    assert client.get('/buckl/car-check/photo').status_code == 404
+    tyre = client.post('/buckl/car-check/tyre/rear_left').json()
+    assert tyre['camera'] == 'laptop' and tyre['photo'] is True        # board never polled -> offline
+    photo = client.get('/buckl/car-check/photo')
+    assert photo.status_code == 200 and photo.content == b'\xff\xd8laptop'
+    assert photo.headers['cache-control'] == 'no-store'
+    service.board_seen['imu'] = time.time()                             # board online -> board camera
+    assert client.post('/buckl/car-check/tyre/rear_left').json()['camera'] == 'board'
+    time.sleep(.1)
+    assert any(line.startswith('rear left: Photo taken') for line in service.speaker.said)

@@ -159,10 +159,12 @@ class TyreClassifier:
 
 def tyre_finding(position: str, label: str | None) -> dict:
     if label is None:
+        # No vision key (ANTHROPIC_API_KEY): show the photo and give the driver a by-eye checklist.
         return {'position': position, 'label': 'not_checked', 'title': 'Photo taken', 'urgency': 'monitor',
-                'urgency_label': URGENCY['monitor'],
-                'advice': 'Photo saved. Reading tyres needs a vision model (set ANTHROPIC_API_KEY); '
-                          'check this tyre by eye for now.'}
+                'urgency_label': 'Check by eye',
+                'advice': 'Look at the photo and the tyre: no bulges or cuts on the side, no nails, tread not worn '
+                          'down to the wear bars, and it should not look flat. Check the pressure at the next '
+                          'petrol station.'}
     title, urgency, advice = TYRE_ADVICE[label]
     return {'position': position, 'label': label, 'title': title, 'urgency': urgency,
             'urgency_label': URGENCY[urgency], 'advice': advice, 'disclaimer': DISCLAIMER}

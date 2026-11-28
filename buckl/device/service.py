@@ -79,6 +79,7 @@ class BucklService:
         self.walkaround: dict | None = None
         self.lang = 'en'                             # language of Kopilot's own spoken lines: en | ms
         self.tyre_classifier = wa.TyreClassifier()
+        self.last_photo: bytes | None = None
         self.board_seen = {'screen': 0.0, 'button': 0.0, 'frame': 0.0, 'imu': 0.0}   # last ESP-Mosaico requests
         self._stop = threading.Event()
         self._threads: list[threading.Thread] = []
@@ -305,8 +306,11 @@ class BucklService:
 
     # ---- Car Walkaround ---------------------------------------------------------------------
     def _camera(self):
-        """Walkaround photos come from the board's camera when it is connected (hold it at the tyre)."""
-        return self.board if getattr(self.board, 'configured', False) else self.frames
+        """Tyre photos come from the board's camera when it is online (hold it at the tyre); otherwise the
+        laptop camera, so the check still works if the hotspot drops."""
+        if getattr(self.board, 'configured', False) and self.board_status()['online']:
+            return self.board
+        return self.frames
 
     def start_walkaround(self):
         if self.phase == 'driving':
@@ -334,9 +338,12 @@ class BucklService:
 
     def inspect_tyre(self, position):
         try:
-            jpeg = self._capture_frame(self._camera())
+            camera = self._camera()
+            jpeg = self._capture_frame(camera)
+            self.last_photo = jpeg                   # shown with the result (dashboard), never sent elsewhere
             label = self.tyre_classifier.classify(jpeg) if self.tyre_classifier.ready else None
-            finding = wa.tyre_finding(position, label)
+            finding = wa.tyre_finding(position, label) | {
+                'photo': True, 'camera': 'board' if camera is self.board else 'laptop'}
         except Exception as error:
             self.announce(f'[BUCKL] tyre check failed: {error!r}')
             finding = {'position': position, 'label': 'error', 'title': 'Tyre check failed', 'urgency': 'monitor',

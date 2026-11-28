@@ -229,6 +229,8 @@ def build_router(service) -> APIRouter:
             raise HTTPException(409, 'Start a walkaround first.')
         if result.get('label') == 'error':
             raise HTTPException(503, result['advice'])
+        if step in ('tyres', 'engine'):
+            service._say_finding(result)      # the dashboard step speaks (Car Check speaks on its own)
         return result
 
     @local.post('/language/{language}')
@@ -253,7 +255,14 @@ def build_router(service) -> APIRouter:
         result = service.inspect_tyre(position)
         if result.get('label') == 'error':
             raise HTTPException(503, result['advice'])
+        service._say_finding(result)          # same as the warning-light scan: Kopilot reads the result
         return result
+
+    @local.get('/car-check/photo')
+    def last_photo():
+        if not service.last_photo:
+            raise HTTPException(404, 'No photo yet')
+        return Response(service.last_photo, media_type='image/jpeg', headers={'Cache-Control': 'no-store'})
 
     @local.post('/car-check/engine')
     def sample_engine():
@@ -261,6 +270,7 @@ def build_router(service) -> APIRouter:
         result = service.sample_engine()
         if result.get('label') == 'error':
             raise HTTPException(503, result['advice'])
+        service._say_finding(result)
         return result
 
     @local.get('/car-check-result')
