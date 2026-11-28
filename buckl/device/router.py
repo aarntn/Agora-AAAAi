@@ -21,6 +21,7 @@ from pydantic import BaseModel
 from ..core.models import PreDrive
 from ..core.scoring import predrive_score
 from .agora import SYSTEM_PROMPT, tools
+from .carcheck import parse_label
 
 PAGE = Path(__file__).with_name('dashboard.html')
 BOARD_PAGE = Path(__file__).with_name('board.html')
@@ -130,7 +131,7 @@ def run_preflight(service, tool_token, device_token):
         f"last frame {board['seconds_ago']['frame']} s ago" if board['seconds_ago']['frame'] is not None else 'never',
         'Firmware task B and BUCKL_FRAME_SOURCE=push (stretch)', required=False)
 
-    add('Car Check', 'Vision model configured', s['car_check_ready'],
+    add('Car Check', 'Car Check engine ready', s['car_check_ready'],
         type(service.classifier).__name__ if s['car_check_ready'] else 'no credentials',
         'ANTHROPIC_API_KEY in .env, or BEDROCK_VISION_MODEL_ID + AWS keys; restart')
     last = service.car_check or {}
@@ -310,6 +311,12 @@ def build_router(service) -> APIRouter:
     def start_car_check(x_buckl_token: str | None = Header(default=None)):
         check(x_buckl_token)
         return service.run_car_check()
+
+    @router.post('/tools/reportWarningLight')
+    async def report_warning_light(request: Request, x_buckl_token: str | None = Header(default=None)):
+        check(x_buckl_token)
+        body = await request.json()
+        return service.report_car_check(parse_label(str(body.get('label', ''))))
 
     @router.get('/tools/getCarCheck')
     def get_car_check(x_buckl_token: str | None = Header(default=None)):

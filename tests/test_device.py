@@ -159,7 +159,7 @@ def test_voice_agent_join_config_has_tools_and_prompt(monkeypatch):
     agent = voice.build_agent(tool_list)
     assert agent.advanced_features.enable_tools is True
     names = [t['function']['name'] for t in llm['tools']]
-    assert names == ['getDriverState', 'cancelAlert', 'startCarCheck', 'getCarCheck', 'startTrip', 'endTrip', 'submitPredriveAnswers']
+    assert names == ['getDriverState', 'cancelAlert', 'startCarCheck', 'reportWarningLight', 'getCarCheck', 'startTrip', 'endTrip', 'submitPredriveAnswers']
     assert llm['system_messages'][0]['content'] == SYSTEM_PROMPT
     assert not voice.speak('hello')   # not started: returns False, never raises
 
@@ -310,3 +310,37 @@ def test_local_controls_refuse_cross_site_posts(monkeypatch):
     assert client.post('/buckl/acknowledge', headers={'Origin': 'https://evil.example'}).status_code == 403
     assert client.post('/buckl/board/press', headers={'Origin': 'http://localhost:8000',
                                                      'Sec-Fetch-Site': 'same-origin'}).status_code == 200
+
+
+def test_free_offline_car_check_and_agent_vision_route(monkeypatch):
+    import cv2
+    import numpy as np
+    from buckl.device.carcheck import TEMPLATES, LocalMatcher, make_classifier
+    for key in ('ANTHROPIC_API_KEY', 'BUCKL_CARCHECK', 'BEDROCK_VISION_MODEL_ID'):
+        monkeypatch.delenv(key, raising=False)
+    matcher = make_classifier()
+    assert isinstance(matcher, LocalMatcher) and matcher.ready          # no keys -> free matcher
+
+    def framed(label, scale=.5):
+        icon = cv2.imread(str(TEMPLATES / f'{label}.png'))
+        icon = cv2.resize(icon, None, fx=scale * 640 / icon.shape[1], fy=scale * 640 / icon.shape[1])
+        frame = np.full((480, 640, 3), 25, np.uint8)
+        frame[60:60 + icon.shape[0], 100:100 + icon.shape[1]] = icon
+        return cv2.imencode('.jpg', frame)[1].tobytes()
+
+    for label in LocalMatcher.TONES:
+        assert matcher.classify(framed(label)) == label
+    assert matcher.classify(cv2.imencode('.jpg', np.full((480, 640, 3), 25, np.uint8))[1].tobytes()) == 'unreadable'
+
+    # Agora route: the Agent Studio agent names the light; advice still comes from our table
+    monkeypatch.setenv('BUCKL_TOOL_TOKEN', 'tool')
+    monkeypatch.setenv('BUCKL_NO_AUTOSTART', '1')
+    from buckl.server import create_app as create_buckl_app
+    service, _ = make_service()
+    client = TestClient(create_buckl_app(service))
+    result = client.post('/buckl/tools/reportWarningLight', headers={'X-BUCKL-Token': 'tool'},
+                         json={'label': 'brake'}).json()
+    assert result['urgency'] == 'stop' and result['source'] == 'agent_vision' and service.car_check['label'] == 'brake'
+    made_up = client.post('/buckl/tools/reportWarningLight', headers={'X-BUCKL-Token': 'tool'},
+                          json={'label': 'engine on fire'}).json()
+    assert made_up['label'] == 'unreadable' and not made_up['readable']

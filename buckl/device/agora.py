@@ -202,7 +202,8 @@ SYSTEM_PROMPT = (
     "over 2 hours), then call submitPredriveAnswers and read the result and plan aloud. If the result says not to "
     "drive, say so plainly and suggest a ride or rest; the driver still decides. When the driver says they are "
     "ready to go, call startTrip. When they say they have arrived or parked, call endTrip and read the summary. "
-    "If they ask about a warning light, call startCarCheck, then read the advice it returns.")
+    "If they ask about a warning light and you can see it in the camera image, call reportWarningLight with its "
+    "label; otherwise call startCarCheck. Then read the advice the tool returns, word for word.")
 
 
 def tools(base_url: str, token: str) -> list[dict]:
@@ -227,6 +228,12 @@ def tools(base_url: str, token: str) -> list[dict]:
              method='POST', body={}),
         tool('startCarCheck', 'Take a photo of the dashboard warning light with the device camera and read it.',
              method='POST', body={}),
+        tool('reportWarningLight', 'Use only if you can see a dashboard warning light in the camera image. Pick the '
+             'closest label, or unreadable if unsure. Returns the advice to read out; never give car advice yourself.',
+             method='POST', required=('label',),
+             properties={'label': {'type': 'string', 'enum': ['oil', 'battery', 'temperature', 'check_engine',
+                                                              'brake', 'tyre_pressure', 'unreadable']}},
+             body={'label': '{{args.label}}'}),
         tool('getCarCheck', 'Latest Car Check result: the possible problem, urgency and the advice to read out.'),
         tool('startTrip', 'Start the trip once the driver is ready to drive (e.g. "let\'s go"). '
              'BUCKL then watches for tiredness and microsleeps.', method='POST', body={}),

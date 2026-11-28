@@ -28,7 +28,7 @@ out of the demo video.
 | `/buckl/device/*` endpoints | Working over LAN and tunnel; tested |
 | Board voice → BUCKL speaks first | Needs the **RESTful API customer ID + secret** (Console → Developer Toolkit → RESTful API) |
 | Driver journey (pre-drive → ready → driving → summary) | Working end to end with the board's endpoints and the agent tools (tested live) |
-| Car Check | Code ready; needs `ANTHROPIC_API_KEY` **or** Bedrock model ID + AWS keys |
+| Car Check | Working, free: offline OpenCV matcher for the 6 symbols on `/buckl/carcheck-sheet` (84% read, 2% wrong in a stress test, rest "try again"). Optional: Agent Studio vision via the `reportWarningLight` tool |
 | Board screen / button / camera | **Firmware tasks below** |
 
 ## What you need from the laptop person (never commit these)

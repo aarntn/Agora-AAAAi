@@ -45,7 +45,7 @@ contact" (simulated; nothing is sent). Say "simulated" in the voice-over.
 | Board voice silent | Dashboard → **Laptop voice** (keep the board screen in shot); say so in the voice-over |
 | Board screen frozen / NO LINK | Same Wi-Fi? Firewall prompt? Otherwise film `/buckl/board` and say "board UI preview" |
 | Agent doesn't call tools | Check the tunnel (preflight). The board's AI button drives the whole journey without voice |
-| Car Check "not available" | Preflight → Car Check key. Skip shot 6 rather than fake it |
+| Car Check says "could not read" | Hold the card flat, 20–30 cm away, light off the screen glare; press again. Use oil/check engine (most reliable) |
 | Alert won't clear | Eyes must open first, then "I'm OK"/AI. Ending a trip is refused while an alert runs (by design) |
 
 ## What we can honestly claim
@@ -55,5 +55,7 @@ contact" (simulated; nothing is sent). Say "simulated" in the voice-over.
 - The ESP-Mosaico is the driver's interface: screen, AI button, voice (and camera if firmware task B lands).
 - Eye-closure detection runs on the laptop (MediaPipe). Motion is simulated (starting a trip = moving); emergency
   texts are simulated.
-- Car Check: a vision model only picks a label from a fixed list; the advice comes from our own table and says
-  "possible cause, not a diagnosis".
+- Car Check: a free offline matcher (OpenCV shape matching, on the laptop) recognises the 6 standard symbols on our
+  test sheet; it is not a general vision model. Only the label is machine-picked; the advice comes from our own
+  table and says "possible cause, not a diagnosis". If the Agent Studio agent can see the board camera, it can
+  name the light through `reportWarningLight`, with the same advice table.

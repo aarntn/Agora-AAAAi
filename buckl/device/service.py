@@ -193,7 +193,8 @@ class BucklService:
         try:
             jpeg = self.frames.shot()
             label = self.classifier.classify(jpeg)
-            result = finding_for(label) | {'source': 'bedrock', 'stub': False}
+            result = finding_for(label) | {'source': type(self.classifier).__name__, 'stub': False,
+                                           'score': getattr(self.classifier, 'last_score', None)}
         except Exception as error:  # report, never crash the loop
             # Short, provider-neutral error text: this reaches the board screen and the agent.
             self.announce(f'[BUCKL] car check failed: {error!r}')
@@ -207,6 +208,15 @@ class BucklService:
             self.say(f"{result['title']}. {result['urgency_label']}. {result['advice']}")
         else:
             self.say(result['advice'])
+        return result
+
+    def report_car_check(self, label, source='agent_vision'):
+        """A label picked elsewhere (the Agent Studio agent looking through the board camera).
+        Same rule as our own classifier: only the label crosses over; advice comes from ADVICE."""
+        result = finding_for(label) | {'source': source, 'stub': False,
+                                       'at': datetime.now(timezone.utc).isoformat()}
+        self.car_check = result
+        self._event('car_check', label=result['label'], source=source)
         return result
 
     # ---- state ------------------------------------------------------------------------------
