@@ -1,5 +1,6 @@
 """What the ESP-Mosaico screen shows: one flat, short JSON per journey stage (fits small LCD fonts)."""
 
+import re
 
 SCREEN = {  # state -> (title, colour) for the ESP-Mosaico screen
     'alert': ('ALERT', '#22C58B'), 'tired': ('TIRED', '#F5A524'), 'microsleep': ('EYES CLOSED', '#FF4D5E'),
@@ -11,7 +12,7 @@ VERDICT = {'safe': ('READY TO DRIVE', '#22C58B'), 'caution': ('BREAK FIRST', '#F
            'high': ("DON'T DRIVE", '#FF4D5E')}
 
 
-def screen_for(s, car=None):
+def _screen_en(s, car=None):
     """Everything the board's screen needs, flat and short (fits small LCD fonts)."""
     phase = s.get('phase', 'driving')
     base = {'phase': phase, 'alarm': False, 'countdown': None, 'perclos': s['perclos'], 'fps': s['fps']}
@@ -77,3 +78,63 @@ def walkaround_screen(walk):
         line = 'Engine on, hold me near the bonnet'
     return {'state': 'walkaround', 'title': 'CAR WALKAROUND', 'color': WALK_COLOUR.get(summary['level'], '#0A9DFF'),
             'line': line, 'verdict': progress, 'hint': 'Tap or say "ready"'}
+
+
+# ---- Bahasa Melayu on the board (driver language set by the agent's setDriverLanguage tool) -------------
+# ASCII only: the board's built-in font has no other glyphs, and Malay needs none.
+MS = {
+    'PRE-DRIVE CHECK': 'SEMAKAN AWAL', "Answer BUCKL's 4 questions": 'Jawab 4 soalan BUCKL',
+    'READY TO DRIVE': 'SEDIA MEMANDU', 'BREAK FIRST': 'REHAT DULU', "DON'T DRIVE": 'JANGAN MEMANDU',
+    'TRIP DONE': 'PERJALANAN TAMAT', 'ALERT': 'BERJAGA', 'TIRED': 'MENGANTUK', 'EYES CLOSED': 'MATA TERTUTUP',
+    'NO FACE': 'TIADA WAJAH', 'WAKE UP': 'BANGUN', 'CAR CHECK': 'SEMAKAN KERETA',
+    'CAR WALKAROUND': 'PERIKSA KERETA', 'CAR CHECKED': 'KERETA DIPERIKSA',
+    'Contact alerted (demo). Pull over.': 'Kenalan dimaklumkan (demo). Berhenti di tepi.',
+    'Show the warning light, tap screen': 'Tunjuk lampu amaran, sentuh skrin',
+    'Take a 15-min break soon': 'Rehat 15 minit tidak lama lagi', 'Face the camera': 'Hadap kamera',
+    'Driving': 'Memandu', 'Parked': 'Diletak',
+    'Point me at the dashboard': 'Halakan saya ke papan pemuka',
+    'Engine on, hold me near the bonnet': 'Hidupkan enjin, pegang dekat bonet',
+    'Tap: skip & start': 'Sentuh: langkau & mula', 'Tap: start trip': 'Sentuh: mula perjalanan',
+    'Tap: new trip': 'Sentuh: perjalanan baru', 'Tap: I am OK': 'Sentuh: saya okay',
+    'Tap: Car Check': 'Sentuh: semak kereta', 'Tap or say "ready"': 'Sentuh atau cakap "sedia"',
+    'All checks look fine.': 'Semua nampak baik.', 'Drive gently and book a check soon.': 'Pandu perlahan, buat pemeriksaan segera.',
+    'Do not drive until this is checked.': 'Jangan memandu sehingga diperiksa.',
+    'Mostly fine; some checks need another look.': 'Kebanyakannya baik; ada yang perlu disemak.',
+}
+TYRE_MS = {'front left': 'depan kiri', 'front right': 'depan kanan', 'rear left': 'belakang kiri',
+           'rear right': 'belakang kanan'}
+
+
+def _ms(text):
+    if not isinstance(text, str) or not text:
+        return text
+    if text in MS:
+        return MS[text]
+    m = re.fullmatch(r'Say "I am OK" or tap the screen \((\d+)s\)', text)
+    if m:
+        return f'Cakap "saya okay" atau sentuh skrin ({m.group(1)}s)'
+    m = re.fullmatch(r'(\d+) min [^\d]+ (\d+) alerts', text)
+    if m:
+        return f'{m.group(1)} min - {m.group(2)} amaran'
+    m = re.fullmatch(r'Hold me at the (.+) tyre', text)
+    if m:
+        return f'Pegang saya di tayar {TYRE_MS.get(m.group(1), m.group(1))}'
+    m = re.fullmatch(r'Tyres (\d)/4 - Dash (yes|no) - Engine (yes|no)', text)
+    if m:
+        yn = {'yes': 'ya', 'no': 'belum'}
+        return f'Tayar {m.group(1)}/4 - Papan {yn[m.group(2)]} - Enjin {yn[m.group(3)]}'
+    return text                       # plans, verdicts and advice from the agent's tools stay as they are
+
+
+def screen_for(s, car=None):
+    """What the board's screen shows. In Bahasa Melayu when the driver's language is ms."""
+    out = _screen_en(s, car)
+    if s.get('lang') != 'ms':
+        return out
+    out = dict(out)
+    for key in ('title', 'line', 'hint', 'verdict'):
+        if key in out:
+            out[key] = _ms(out[key])
+    if isinstance(out.get('car'), dict):
+        out['car'] = dict(out['car'])
+    return out

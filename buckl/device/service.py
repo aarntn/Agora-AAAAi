@@ -413,6 +413,7 @@ class BucklService:
             'car_check_ready': self.classifier.ready, 'errors': self.errors, 'events': self.events[-8:],
             'board': self.board_status(),
             'walkaround': self.walkaround_report() if self.walkaround else None,
+            'lang': self.lang,
         }
 
     # ---- loops ------------------------------------------------------------------------------

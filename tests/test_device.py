@@ -534,3 +534,22 @@ def test_buckl_speaks_its_own_alerts_in_the_drivers_language(monkeypatch):
     assert any(line.startswith('Anda tutup mata') for line in service.speaker.said)
     service.set_language('en')
     assert service.line('go') == "Let's go. I'll keep an eye on you."
+
+
+def test_board_screen_follows_the_drivers_language():
+    from buckl.device.screen import screen_for
+    service, face = make_service()
+    assert screen_for(service.state())['title'] == 'PRE-DRIVE CHECK'
+    service.set_language('ms')
+    s = screen_for(service.state())
+    assert s['title'] == 'SEMAKAN AWAL' and s['hint'] == 'Sentuh: langkau & mula'
+    service.start_trip()
+    service.moving = True
+    for t in range(0, 2000, 66):
+        service.on_frame(b'x', t)
+    face.closed = True
+    for t in range(2000, 4000, 66):
+        service.on_frame(b'x', t)
+    s = screen_for(service.state())
+    assert s['title'] == 'BANGUN' and s['line'].startswith('Cakap "saya okay"') and s['hint'] == 'Sentuh: saya okay'
+    assert all(ch.isascii() for key in ('title', 'line', 'hint') for ch in s[key])   # board font is ASCII only

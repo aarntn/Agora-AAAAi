@@ -9,7 +9,7 @@ BUCKL turns the **ESP-Mosaico** into a talking dashboard co-pilot. It watches th
 checks the car before the trip (tyres, dashboard, engine sound and vibration), and an **Agora
 Conversational AI** agent talks the driver through everything, in **English or Bahasa Melayu**.
 
-> **Status words.** *On the board* = ran on the real ESP-Mosaico today. *Unit-tested* = covered by the 23 tests
+> **Status words.** *On the board* = ran on the real ESP-Mosaico today. *Unit-tested* = covered by the 24 tests
 > (`python -m pytest tests -q`). *Built today* = shown in the demo video (only after it is on video).
 
 ## What it does
@@ -21,7 +21,7 @@ Conversational AI** agent talks the driver through everything, in **English or B
 | **Answer an alert** | Say "I'm OK" / "saya okay", or **tap the board's screen** | Taps on the board (3/3 counted) |
 | **Knows this trip** | `getTripContext` tool: minutes driven, Malaysia time and high-risk hour, alerts this trip, break due, pre-drive answers → "You've driven 90 minutes on 5 hours of sleep…" | Unit-tested; live through the tunnel |
 | **Drowsy-driving and Malaysia knowledge** | Prompt: short replies while driving, nap + coffee, 2–6 am risk, R&R not the emergency lane, balik kampung, Ramadan, 999 | In the prompt; to hear in a test drive |
-| **English + Bahasa Melayu** | Agora ARES speech recognition with `en-US` + `ms-MY` turn detection; replies in the driver's language; tool advice translated faithfully; BUCKL's own alert lines switch to Malay (`setDriverLanguage`) | Starts on Agora; speech quality to verify |
+| **English + Bahasa Melayu** | Agora ARES speech recognition with `en-US` + `ms-MY` turn detection; replies in the driver's language; tool advice translated faithfully; BUCKL's own alert lines and the board screen switch to Malay (`setDriverLanguage`) | Starts on Agora; speech quality to verify |
 | **Car Check** | Hold a warning light to the camera → offline matcher picks 1 of 6 symbols or "try again" → **our** advice table sets urgency (Monitor / Book service soon / Stop) | Unit-tested; matcher ready |
 | **Car Walkaround** *(new)* | Before a trip, BUCKL guides the driver around the car: 4 tyre photos (board camera), dashboard, then **engine sound + vibration** from the board's mic and IMU with live spectrum bars on its screen → one verdict | On the board through the tunnel; **sound check experimental** |
 | **NO LINK** | If the laptop goes quiet for 6 s, the board turns grey, says "BUCKL can't see you" and buzzes once | On the board |
@@ -119,7 +119,7 @@ Open `http://localhost:8000/buckl/preflight` (all green = ready), then `/buckl/`
    voice on the board itself (Agent Studio device firmware; studied and backed up today, see
    [`docs/AGORA_DEVICE_INTEGRATION_PLAN.md`](docs/AGORA_DEVICE_INTEGRATION_PLAN.md)).
 2. Calibrate the engine sound check on real cars; add a trained sound model.
-3. Board screen text in Bahasa Melayu; real emergency SMS.
+3. Real emergency SMS; Malay for the remaining English text (advice tables, NO LINK screen).
 
 ## Code map
 
@@ -135,7 +135,7 @@ Open `http://localhost:8000/buckl/preflight` (all green = ready), then `/buckl/`
 | `buckl/device/router.py`, `screen.py` | HTTP routes, tools, board screen content |
 | `buckl/device/eyes.py`, `motion.py`, `carcheck.py`, `sensors.py` | Eye engine, motion, Car Check, board/webcam clients |
 | `buckl/core/` | Pre-drive readiness model (from the BUCKL phone app) |
-| `tests/test_device.py` | 23 tests |
+| `tests/test_device.py` | 24 tests |
 
 More: [`docs/BUCKL_MOSAICO_ARCHITECTURE.md`](docs/BUCKL_MOSAICO_ARCHITECTURE.md) ·
 [`docs/DEMO_RUNBOOK.md`](docs/DEMO_RUNBOOK.md) · [`docs/SUBMISSION.md`](docs/SUBMISSION.md) ·
