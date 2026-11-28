@@ -1,9 +1,10 @@
--- buckl_probe.lua : UNTESTED on hardware. For ESP-Mosaico running Mosaico Claw.
--- GET /api/lua/buckl/shot -> one JPEG frame (camera stays open)
--- GET /api/lua/buckl/imu  -> one raw IMU sample
--- GET /api/lua/buckl/button -> AI Button presses since boot (poll ~5/s)
--- POST /api/lua/buckl/screen -> the laptop pushes BUCKL's screen state; drawn on the display
--- Run with: lua --run-async --path <path to this file>
+-- buckl_probe.lua : BUCKL's routes on the ESP-Mosaico running Mosaico Claw (tested on the board).
+-- GET  /api/lua/buckl/shot   -> {"url": "/lua/buckl/shot.jpg"} (the JPEG is served as a static file)
+-- GET  /api/lua/buckl/imu    -> one raw IMU sample
+-- GET  /api/lua/buckl/button -> presses since boot (screen taps; GPIO 7 if Claw ever frees it)
+-- POST /api/lua/buckl/screen -> BUCKL's screen JSON; forwarded to the screen job (buckl_screen.lua)
+-- GET  /api/lua/buckl/buzz?ms=N -> test the vibration motor
+-- Started on boot by a Claw router rule (run_script, async) on startup/boot_completed.
 local http   = require("http_server")
 local imu    = require("imu")
 local camera = require("camera")
@@ -52,30 +53,22 @@ end
 local app = http.app("buckl")
 app:mount_static(WWW)
 
--- Fallback when Claw owns GPIO 7 (verified on the board): a tap on the touchscreen counts as an
--- AI Button press. Sampled on each /button poll (laptop polls ~5/s), counting new touch-downs.
-local touch_down = false
-local open_screen   -- defined below with draw()
-
-local function poll_touch()
-  local scr = open_screen()
-  if not scr then return false end
-  local ok, t = pcall(scr.touch, scr)
-  if not ok or type(t) ~= "table" then return false end
-  local down = #(t.points or {}) > 0
-  if down and not touch_down then presses = presses + 1 end
-  touch_down = down
-  return true
-end
+-- The screen job owns the display and runs a loop (NO LINK, alarm flash, touch). It gives
+-- semaphore "buckl_tap" for each new touch-down; a tap counts as an AI Button press, since Claw
+-- owns GPIO 7 (verified on the board). Screen JSON goes to it on queue "buckl_scr".
+local thread = require("thread")
+local sync = thread.sync
+pcall(sync.queue_create, "buckl_scr", { depth = 4, item_size = 2048 })
+pcall(sync.sem_create, "buckl_tap", { max = 255, initial = 0 })
+local SCREEN_JOB = storage.join_path(storage.get_root_dir(), "scripts", "buckl_screen.lua")
+local screen_ok, screen_err = thread.start(SCREEN_JOB, nil, { name = "buckl_screen", replace = true })
+print("screen job", screen_ok, screen_err)
 
 app:get("/button", function(req)
-  if ai_button then
-    button.dispatch()
-    return { json = { ok = true, presses = presses, source = "gpio7" } }
-  end
-  local ok = poll_touch()
-  return { json = { ok = ok, presses = presses, source = ok and "touch" or "none",
-                    error = tostring(button_err) } }
+  if ai_button then button.dispatch() end
+  while sync.sem_take("buckl_tap", 0) do presses = presses + 1 end
+  return { json = { ok = true, presses = presses, source = ai_button and "gpio7+touch" or "touch",
+                    screen_job = screen_ok and true or false } }
 end)
 
 app:get("/shot", function(req)
@@ -94,131 +87,14 @@ end)
 -- ---------------------------------------------------------------------------------------------
 -- POST /api/lua/buckl/screen : the laptop pushes BUCKL's screen state (same JSON as
 -- /buckl/device/screen; reference rendering at http://localhost:8000/buckl/board).
--- Draws with Claw's display API (see draw() below). Alarm: the background flashes and the
--- motor buzzes on each push (the countdown pushes once a second). Everything is wrapped in
--- pcall, and the reply says whether it was drawn/buzzed, so the laptop's preflight shows it.
+-- Forwarded to the screen job (buckl_screen.lua), which draws it. Alarm: the motor buzzes on
+-- each push here (the countdown pushes once a second); the screen job flashes on its own timer.
+-- The reply says whether the update reached the screen job, so the laptop's preflight shows it.
 -- ---------------------------------------------------------------------------------------------
 local json_ok, json = pcall(require, "json")
-if not json_ok then json_ok, json = pcall(require, "cjson") end
-local display_ok, display = pcall(require, "display")
 -- Vibration motor (GPIO 8) belongs to Claw; drive it through its system_control capability,
 -- which runs the motor for duration_ms (10..5000) and switches it off on a timer (non-blocking).
 local cap_ok, capability = pcall(require, "capability")
-
-local latest = nil          -- last screen JSON (decoded)
-
--- Claw `display` API (esp-claw lua_module_display): screen = display.open();
--- screen:begin({clear=c}) -> fill_rect / text / measure_text -> screen:present().
--- Built-in font: printable ASCII only, sizes 8..64, no alignment, no wrapping.
-local screen = nil          -- opened once and kept open (closing it would blank the scene)
-local W, H = 480, 480
-local flash_on = false      -- alarm flash: toggles on each push (countdown pushes once a second)
-local car_seen_at, car_since = nil, 0
-
-local function rgb(c)       -- "#RRGGBB" -> "#rrggbb" (display accepts it; opaque)
-  if type(c) == "string" and c:match("^#%x%x%x%x%x%x$") then return c:lower() end
-  return "#000000"
-end
-
-local function darker(c)    -- same hue at ~45% brightness, for the alarm flash
-  local r, g, b = tonumber(c:sub(2, 3), 16), tonumber(c:sub(4, 5), 16), tonumber(c:sub(6, 7), 16)
-  return display.color(r * 45 // 100, g * 45 // 100, b * 45 // 100)
-end
-
-local function ascii(t)     -- built-in font is ASCII only; anything else would raise
-  t = tostring(t or "")
-  t = t:gsub("\194\183", "-"):gsub("\226\128[\147\148]", "-"):gsub("\226\128[\152\153]", "'")
-       :gsub("\226\128[\156\157]", '"')
-  return (t:gsub("[^\32-\126]", ""))
-end
-
-local function centred(y, text, size, color)
-  local w = screen:measure_text(text, { font_size = size })
-  screen:text((W - w) // 2, y, text, { font_size = size, color = color })
-end
-
-local function fit(text, size, max_w)  -- largest size <= `size` that fits on one line
-  while size > 12 and screen:measure_text(text, { font_size = size }) > max_w do size = size - 4 end
-  return size
-end
-
-local function wrap(text, size, max_w) -- greedy word wrap -> list of lines
-  local lines, cur = {}, ""
-  for word in text:gmatch("%S+") do
-    local try = cur == "" and word or (cur .. " " .. word)
-    if cur ~= "" and screen:measure_text(try, { font_size = size }) > max_w then
-      lines[#lines + 1] = cur; cur = word
-    else
-      cur = try
-    end
-  end
-  if cur ~= "" then lines[#lines + 1] = cur end
-  return lines
-end
-
-open_screen = function()
-  if not display_ok then return nil end
-  if not screen then
-    local ok, scr = pcall(display.open)
-    if not ok then return nil end
-    screen = scr
-    local info = screen:info()
-    W, H = info.width, info.height
-  end
-  return screen
-end
-
-local function draw(s)
-  if not display_ok then error("no display module in this Lua runtime") end
-  if not open_screen() then error("display.open failed") end
-  local white = "#ffffff"
-  local bg = rgb(s.color)
-  if s.alarm then flash_on = not flash_on else flash_on = false end
-  screen:begin({ clear = flash_on and darker(bg) or bg })
-
-  -- title, shrunk to fit
-  local title = ascii(s.title)
-  local tsize = fit(title, 64, W - 40)
-  centred(s.countdown and 110 or 150, title, tsize, white)
-
-  -- line, wrapped (max 3 lines)
-  local y = (s.countdown and 110 or 150) + tsize + 24
-  for i, l in ipairs(wrap(ascii(s.line), 28, W - 48)) do
-    if i > 3 then break end
-    centred(y, l, 28, white); y = y + 36
-  end
-
-  -- countdown: big number
-  if s.countdown ~= nil then centred(y + 16, tostring(s.countdown), 64, white) end
-
-  -- trip verdict (summary)
-  if s.verdict and s.verdict ~= "" then
-    local vy = y + 12
-    for i, l in ipairs(wrap(ascii(s.verdict), 20, W - 64)) do
-      if i > 3 then break end
-      centred(vy, l, 20, white); vy = vy + 26
-    end
-  end
-
-  -- Car Check result: shown for 10 s after a new `car.at`
-  local car = s.car
-  if type(car) == "table" and car.at then
-    local now = (os and os.time) and os.time() or 0
-    if car.at ~= car_seen_at then car_seen_at, car_since = car.at, now end
-    if now - car_since <= 10 then
-      screen:fill_round_rect(24, H - 170, W - 48, 100, 12, display.color(0, 0, 0, 150))
-      centred(H - 156, ascii(car.title), fit(ascii(car.title), 28, W - 72), white)
-      centred(H - 116, ascii(car.urgency), fit(ascii(car.urgency), 24, W - 72), white)
-    end
-  end
-
-  -- hint: what the AI button does now
-  local hint = ascii(s.hint)
-  if hint ~= "" then centred(H - 48, hint, fit(hint, 24, W - 40), white) end
-
-  screen:present({ full = true })
-  return true
-end
 
 local function buzz(ms)     -- -> true, or false + reason
   if not cap_ok then return false, "no capability module" end
@@ -230,18 +106,20 @@ local function buzz(ms)     -- -> true, or false + reason
 end
 
 app:post("/screen", function(req)
-  local raw = req.body
-  if type(raw) == "function" then raw = req:body() end
+  local raw = req.body or ""
   if not json_ok then return { json = { ok = false, drawn = false, reason = "no json module" }, status = 500 } end
-  local ok, s = pcall(json.decode, raw or "")
+  local ok, s = pcall(json.decode, raw)
   if not ok or type(s) ~= "table" then
     return { json = { ok = false, drawn = false, reason = "bad json" }, status = 400 }
   end
-  latest = s
   local buzzed, buzz_err = false, ""
-  if s.alarm then buzzed, buzz_err = buzz(600) end   -- 0.6 s per push: pulses with the flash
-  local drawn, err = pcall(draw, s)
-  return { json = { ok = true, drawn = drawn, reason = drawn and "" or tostring(err),
+  if s.alarm then buzzed, buzz_err = buzz(600) end   -- 0.6 s per push (once a second): pulses
+  if #raw > 2048 then
+    return { json = { ok = true, drawn = false, reason = "screen JSON over 2048 bytes" } }
+  end
+  local sent, err = sync.queue_send("buckl_scr", raw, 200)
+  return { json = { ok = true, drawn = sent and true or false,
+                    reason = sent and "" or ("screen job not taking updates: " .. tostring(err or screen_err)),
                     buzzed = buzzed, buzz_error = buzz_err or "" } }
 end)
 
