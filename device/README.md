@@ -33,9 +33,9 @@ python device/buckl_fps.py http://BOARD_IP
 ## 3. Laptop
 
 ```bash
-pip install -r backend/requirements-device.txt
-cp device/buckl.env.example .env      # fill in; .env is gitignored
-uvicorn backend.app.buckl_server:app --port 8000
+pip install -r requirements.txt
+cp .env.example .env      # fill in; .env is gitignored
+uvicorn buckl.server:app --port 8000
 ```
 
 Open <http://localhost:8000/buckl/> → **Enable alarm sound** → look at the camera.
@@ -44,7 +44,16 @@ Open <http://localhost:8000/buckl/> → **Enable alarm sound** → look at the c
 - **Re-zero mount** after placing the board on its mount (motion baseline: 20 samples, ~1–2 s still).
 - Emergency texts are **simulated** (printed in the terminal).
 
-## 4. Agora voice (workshop setup: the laptop is the voice device)
+## 4a. Agora voice on the board (current setup, deck p.18)
+
+1. Board runs the Agora device firmware, paired to your Agent Studio bot. In Agent Studio set the system prompt and
+   greeting from `buckl/device/agora.py` (`SYSTEM_PROMPT`, `GREETING`), and tools/MCP if available (step 4 below).
+2. `.env`: `BUCKL_VOICE=device`, `AGORA_APP_ID`, `AGORA_CUSTOMER_ID`, `AGORA_CUSTOMER_SECRET` (Console → RESTful API),
+   `BUCKL_FRAME_SOURCE=webcam`.
+3. Start a conversation on the board, then press **Link board voice** on the dashboard: the board should say
+   "BUCKL is connected." From then on, microsleep / Car Check events make the board speak first.
+
+## 4b. Agora voice on the laptop (fallback, deck p.17 diagram)
 
 1. `.env`: `AGORA_APP_ID` + `AGORA_APP_CERTIFICATE` (Agora Console, or `agora project env write .env` with the Agora CLI).
 2. Optional, for tools: `cloudflared tunnel --url http://localhost:8000` and put the `https://…trycloudflare.com` URL in `BUCKL_PUBLIC_URL`, then restart the server.
@@ -66,10 +75,10 @@ Measure accuracy: print the 6 icons + one blank, run each 5 times, record hits i
 
 ## 6. Tune motion
 
-`backend/app/buckl/motion.py` → `MotionConfig`. Defaults: lift > 45° for 1 s; harsh brake when a sample jumps more than 0.5 × gravity. Watch `Tilt` on the dashboard and jerk the board to set them from real readings.
+`buckl/device/motion.py` → `MotionConfig`. Defaults: lift > 45° for 1 s; harsh brake when a sample jumps more than 0.5 × gravity. Watch `Tilt` on the dashboard and jerk the board to set them from real readings.
 
 ## Tests
 
 ```bash
-python -m pytest backend/tests/test_buckl_device.py -q
+python -m pytest tests/test_device.py -q
 ```

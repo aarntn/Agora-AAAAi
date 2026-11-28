@@ -1,0 +1,197 @@
+"""BUCKL device loop: board frames + IMU -> EyeEngine, motion, alarm, countdown, agent voice.
+
+Safety order on a microsleep: 1) local alarm state (the dashboard page beeps), 2) agent speaks,
+3) 10-second countdown, 4) SIMULATED emergency text. Voice failing never blocks 1-3.
+"""
+import os
+import threading
+import time
+from datetime import datetime, timezone
+
+from .agora import VoiceAgent
+from .carcheck import BedrockClassifier, finding_for
+from .eyes import EyeConfig, EyeEngine, Signal
+from .motion import MotionTracker
+
+COUNTDOWN_S = 10
+
+
+def now_ms():
+    return time.monotonic() * 1000
+
+
+class BucklService:
+    def __init__(self, board, face=None, speaker=None, classifier=None, frame_source=None, announce=print):
+        self.board, self.face = board, face
+        self.frames = frame_source or board          # board, or Webcam() fallback
+        self.speaker = speaker or VoiceAgent()
+        self.classifier = classifier or BedrockClassifier()
+        self.announce = announce
+        config = EyeConfig(max_frame_gap_ms=float(os.environ.get('BUCKL_MAX_FRAME_GAP_MS', 500)))
+        self.eyes = EyeEngine(config)
+        self.motion = MotionTracker()
+        self.lock = threading.Lock()
+        self.last_jpeg: bytes | None = None
+        self.moving = False                          # office demo: toggled, labelled simulated
+        self.countdown_until: float | None = None
+        self.emergency_sent = False
+        self.events: list[dict] = []
+        self.car_check: dict | None = None
+        self.fps = 0.0
+        self.errors = {'camera': '', 'imu': '', 'button': ''}
+        self._button_seen: int | None = None
+        self._last_state = 'alert'
+        self._stop = threading.Event()
+        self._threads: list[threading.Thread] = []
+
+    # ---- events and voice -------------------------------------------------------------------
+    def _event(self, kind, **extra):
+        event = {'kind': kind, 'at': datetime.now(timezone.utc).isoformat(), **extra}
+        self.events = (self.events + [event])[-50:]
+        self.announce(f'[BUCKL] {kind} {extra or ""}')
+        return event
+
+    def say(self, text):
+        threading.Thread(target=self.speaker.speak, args=(text,), daemon=True).start()
+
+    # ---- eyes -------------------------------------------------------------------------------
+    def on_frame(self, jpeg: bytes, t: float):
+        self.last_jpeg = jpeg
+        if self.motion.mode == 'car_check' or self.face is None:
+            return
+        eye_closed, jaw_open, visible = self.face.read(jpeg, int(t))
+        with self.lock:
+            self.eyes.set_moving(self.moving)
+            snap = self.eyes.update(Signal(t, eye_closed, jaw_open, visible))
+            if snap.alarm and self.countdown_until is None and not self.emergency_sent:
+                self.countdown_until = t + COUNTDOWN_S * 1000
+                self._event('microsleep', closed_seconds=round(snap.closed_seconds, 1))
+                self.say(f'You closed your eyes for {snap.closed_seconds:.0f} seconds. Are you OK? '
+                         'Say I am OK, or I will alert your emergency contact.')
+            elif snap.state == 'tired' and self._last_state != 'tired':
+                self._event('tired', perclos=round(snap.perclos, 2))
+                self.say('You look tired. Take a 15-minute break at the next safe stop.')
+            self._last_state = snap.state
+            self._tick_countdown(t)
+
+    def _tick_countdown(self, t):
+        if self.countdown_until is not None and t >= self.countdown_until and not self.emergency_sent:
+            self.emergency_sent = True
+            self.countdown_until = None
+            # SIMULATED, exactly like the standalone demo: nothing leaves the machine.
+            self._event('emergency_sms_simulated', to='demo emergency contact')
+            self.say('I could not hear you, so I have alerted your emergency contact. Pull over when it is safe.')
+
+    def cancel_alert(self):
+        with self.lock:
+            active = self.eyes.snapshot.alarm or self.countdown_until is not None or self.emergency_sent
+            self.eyes.acknowledge()
+            self.countdown_until = None
+            self.emergency_sent = False
+        if active:
+            self._event('alert_cancelled')
+        return {'cancelled': active}
+
+    # ---- motion -----------------------------------------------------------------------------
+    def on_imu(self, accel, t):
+        for kind in self.motion.update(t, accel):
+            if kind == 'harsh_brake':
+                self._event('harsh_brake')
+                self.say('That was a hard stop. Keep a safe distance.')
+            elif kind == 'lifted':
+                self._event('mode', mode='car_check')
+                self.say('Car Check. Point the camera at the warning light and press the AI button.')
+            elif kind == 'mounted':
+                self._event('mode', mode='driver_watch')
+
+    def on_button(self, presses):
+        if self._button_seen is None:
+            self._button_seen = presses
+        elif presses > self._button_seen:
+            self._button_seen = presses
+            self._event('ai_button')
+            threading.Thread(target=self.run_car_check, daemon=True).start()
+
+    # ---- car check --------------------------------------------------------------------------
+    def run_car_check(self):
+        try:
+            jpeg = self.frames.shot()
+            label = self.classifier.classify(jpeg)
+            result = finding_for(label) | {'source': 'bedrock', 'stub': False}
+        except Exception as error:  # report, never crash the loop
+            result = {'label': 'error', 'readable': False, 'error': str(error), 'stub': False,
+                      'advice': 'Car Check is not available right now.'}
+        result['at'] = datetime.now(timezone.utc).isoformat()
+        self.car_check = result
+        self._event('car_check', label=result['label'])
+        if result.get('readable'):
+            self.say(f"{result['title']}. {result['urgency_label']}. {result['advice']}")
+        else:
+            self.say(result['advice'])
+        return result
+
+    # ---- state ------------------------------------------------------------------------------
+    def state(self):
+        s = self.eyes.snapshot
+        remaining = None
+        if self.countdown_until is not None:
+            remaining = max(0, round((self.countdown_until - now_ms()) / 1000, 1))
+        return {
+            'mode': self.motion.mode, 'driver_state': s.state, 'alarm': s.alarm, 'face_visible': s.face_visible,
+            'eye_closed': round(s.eye_closed, 2), 'closed_seconds': round(s.closed_seconds, 1),
+            'perclos': round(s.perclos, 3), 'yawns': s.yawns,
+            'moving': self.moving, 'moving_source': 'simulated toggle',
+            'countdown_seconds': remaining, 'emergency_sms': 'simulated, sent' if self.emergency_sent else None,
+            'recent_harsh_brakes': sum(e['kind'] == 'harsh_brake' for e in self.events[-20:]),
+            'tilt_deg': round(self.motion.tilt_deg, 1), 'fps': round(self.fps, 1),
+            'voice': ('device agent ' + self.speaker.device.agent_id if getattr(self.speaker, 'mode', '') == 'device' and self.speaker.device.agent_id else 'live' if self.speaker.ready else self.speaker.last_error or 'not started'),
+            'car_check_ready': self.classifier.ready, 'errors': self.errors, 'events': self.events[-8:],
+        }
+
+    # ---- loops ------------------------------------------------------------------------------
+    def _frame_loop(self):
+        count, started = 0, now_ms()
+        while not self._stop.is_set():
+            try:
+                jpeg = self.frames.shot()
+                self.on_frame(jpeg, now_ms())
+                self.errors['camera'] = ''
+                count += 1
+            except Exception as error:
+                self.errors['camera'] = str(error)[:200]
+                time.sleep(.5)
+            with self.lock:
+                self._tick_countdown(now_ms())
+            if now_ms() - started >= 2000:
+                self.fps, count, started = count * 1000 / (now_ms() - started), 0, now_ms()
+
+    def _imu_loop(self):
+        tick = 0
+        while not self._stop.is_set():
+            try:
+                self.on_imu(self.board.imu(), now_ms())
+                self.errors['imu'] = ''
+            except Exception as error:
+                self.errors['imu'] = str(error)[:200]
+                time.sleep(.5)
+            tick += 1
+            if tick % 4 == 0:
+                try:
+                    presses = self.board.button_presses()
+                    if presses is not None:
+                        self.on_button(presses)
+                    self.errors['button'] = '' if presses is not None else 'AI Button not available on board'
+                except Exception as error:
+                    self.errors['button'] = str(error)[:200]
+            time.sleep(.05)
+
+    def start(self):
+        if self._threads:
+            return
+        targets = [self._frame_loop] + ([self._imu_loop] if self.board.configured else [])
+        self._threads = [threading.Thread(target=t, daemon=True) for t in targets]
+        for thread in self._threads:
+            thread.start()
+
+    def stop(self):
+        self._stop.set()

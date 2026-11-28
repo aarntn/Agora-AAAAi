@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BUCKL device</title>
+<style>
+  body{margin:0;font-family:Inter,system-ui,sans-serif;background:#0B1220;color:#fff}
+  main{max-width:960px;margin:auto;padding:20px;display:grid;gap:16px;grid-template-columns:1fr 1fr}
+  @media(max-width:720px){main{grid-template-columns:1fr}}
+  .card{background:#141E30;border-radius:16px;padding:16px}
+  h1{grid-column:1/-1;margin:0;font-size:22px}
+  #banner{grid-column:1/-1;font-size:28px;font-weight:700;padding:20px;border-radius:16px;background:#239A6C;text-align:center}
+  #banner.tired{background:#B86E00}#banner.microsleep,#banner.alarm{background:#EF4F44}#banner.lost{background:#475569}
+  #banner.car_check{background:#1B2A4E}
+  img{width:100%;border-radius:12px;background:#000;min-height:180px}
+  button{font:inherit;padding:12px 14px;border-radius:12px;border:0;margin:4px 4px 0 0;background:#3BC48D;color:#0B1220;font-weight:600}
+  button.secondary{background:#26344d;color:#fff}
+  dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}dt{color:#94a3b8}
+  pre{white-space:pre-wrap;font-size:12px;color:#cbd5e1;margin:0}
+  .sim{color:#E8A317;font-size:12px}
+</style></head>
+<body><main>
+  <h1>BUCKL · Eyes on you. Eyes on your car.</h1>
+  <div id="banner">Starting…</div>
+  <div class="card"><img id="frame" alt="Device camera"><p class="sim">Face frames stay on this laptop.</p></div>
+  <div class="card">
+    <dl id="facts"></dl>
+    <div style="margin-top:12px">
+      <button id="voice">Start voice (Agora)</button>
+      <button id="sound" class="secondary">Enable alarm sound</button>
+      <button id="device" class="secondary">Link board voice</button>
+      <button id="ok">I'm OK</button>
+      <button id="moving" class="secondary">Vehicle moving: off</button>
+      <button id="check" class="secondary">Car Check now</button>
+      <button id="recal" class="secondary">Re-zero mount</button>
+    </div>
+    <p class="sim">"Vehicle moving" is a simulated toggle for the office demo. Emergency texts are simulated.</p>
+  </div>
+  <div class="card"><h3>Car Check</h3><div id="car">No check yet.</div></div>
+  <div class="card"><h3>Events</h3><pre id="events"></pre></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/agora-rtc-sdk-ng@4.24.10/AgoraRTC_N-production.min.js"></script>
+<script>
+// Workshop setup: the laptop is the voice device in the Agora RTC channel (mic in, agent voice out).
+let rtc,mic,voiceOn=false;
+async function startVoice(){
+  const r=await fetch('/buckl/voice/start',{method:'POST'});const v=await r.json();
+  if(!r.ok){alert(v.detail||'Voice failed');return;}
+  rtc=AgoraRTC.createClient({mode:'rtc',codec:'vp8'});
+  rtc.on('user-published',async(user,type)=>{await rtc.subscribe(user,type);if(type==='audio')user.audioTrack.play();});
+  await rtc.join(v.app_id,v.channel,v.token,v.uid);
+  mic=await AgoraRTC.createMicrophoneAudioTrack({AEC:true,ANS:true});await rtc.publish([mic]);
+  voiceOn=true;document.getElementById('voice').textContent='Stop voice'+(v.tools?'':' (no tools: set BUCKL_PUBLIC_URL)');
+}
+async function stopVoice(){
+  try{mic&&mic.close();rtc&&await rtc.leave();}catch(e){}
+  await fetch('/buckl/voice/stop',{method:'POST'});voiceOn=false;document.getElementById('voice').textContent='Start voice (Agora)';
+}
+</script>
+<script>
+const $=id=>document.getElementById(id);
+let ctx,osc,moving=false;
+const post=(path,body)=>fetch('/buckl/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})}).then(r=>r.json());
+$('sound').onclick=async()=>{ctx=ctx||new AudioContext();await ctx.resume();$('sound').textContent='Alarm sound on';};
+$('voice').onclick=async()=>{ctx=ctx||new AudioContext();await ctx.resume();voiceOn?stopVoice():startVoice();};
+$('device').onclick=async()=>{const r=await post('voice/device');alert(r.agent_id?('Board agent '+r.agent_id+(r.spoke?' spoke':' did not speak: '+r.error)):r.error);};
+$('ok').onclick=()=>post('acknowledge');
+$('moving').onclick=async()=>{moving=!moving;await post('moving',{moving});$('moving').textContent='Vehicle moving: '+(moving?'on (simulated)':'off');};
+$('check').onclick=()=>post('car-check');
+$('recal').onclick=()=>post('recalibrate-motion');
+function alarm(on){
+  if(!ctx)return;
+  if(on&&!osc){osc=ctx.createOscillator();const g=ctx.createGain();osc.type='square';osc.frequency.value=880;g.gain.value=.3;osc.connect(g).connect(ctx.destination);osc.start();
+    osc._t=setInterval(()=>{osc.frequency.value=osc.frequency.value===880?1320:880;},500);}
+  if(!on&&osc){clearInterval(osc._t);osc.stop();osc=null;}
+}
+async function tick(){
+  try{
+    const s=await (await fetch('/buckl/state')).json();
+    const label=s.mode==='car_check'?'Car Check':s.alarm?'MICROSLEEP: wake up':
+      {alert:'Alert',tired:'Getting tired',microsleep:'Eyes closed',lost:"Can't see your eyes"}[s.driver_state];
+    $('banner').textContent=label+(s.countdown_seconds!=null?` · alerting contact in ${Math.ceil(s.countdown_seconds)} s`:'')+(s.emergency_sms?' · contact alerted (simulated)':'');
+    $('banner').className=s.mode==='car_check'?'car_check':s.alarm?'alarm':s.driver_state;
+    alarm(s.alarm||s.countdown_seconds!=null);
+    $('facts').innerHTML=[['Mode',s.mode],['Eyes closed',s.eye_closed],['PERCLOS',s.perclos],['Frames/s',s.fps],['Tilt',s.tilt_deg+'°'],
+      ['Harsh brakes',s.recent_harsh_brakes],['Voice',s.voice],['Car Check model',s.car_check_ready?'ready':'set BEDROCK_VISION_MODEL_ID'],
+      ...Object.entries(s.errors).filter(([,v])=>v).map(([k,v])=>[k+' error',v])].map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('');
+    $('events').textContent=s.events.map(e=>`${e.at.slice(11,19)}  ${e.kind}${e.label?' '+e.label:''}`).reverse().join('\n');
+    $('frame').src='/buckl/frame.jpg?'+Date.now();
+  }catch(e){$('banner').textContent='Backend not reachable';}
+}
+async function car(){
+  const s=await (await fetch('/buckl/car-check-result')).json().catch(()=>null);
+  if(!s||!s.label)return;
+  $('car').innerHTML=s.readable?`<b>${s.title}</b><br>${s.urgency_label}<p>${s.advice}</p><p class="sim">${s.disclaimer}</p>`:`<p>${s.advice}</p>${s.error?`<p class="sim">${s.error}</p>`:''}`;
+}
+setInterval(tick,300);setInterval(car,1000);tick();
+</script></body></html>

@@ -3,7 +3,7 @@
 *Eyes on you. Eyes on your car.* Physical AI Hackathon Malaysia 2026 · Track: **Social Impact**
 
 > Labels used in this document:
-> **Code ready** = written and unit-tested in `backend/app/buckl/`, not yet proven on the board.
+> **Code ready** = written and unit-tested in `buckl/device/`, not yet proven on the board.
 > **Built today** = shown working in the demo video (change a row to this only after it is on video).
 > **Stretch** = built today only if the core loop worked by 13:30.
 > **Target** = production design, not built at the hackathon.
@@ -233,11 +233,11 @@ What changes from today:
 |---|---|
 | `device/buckl_probe.lua` | Runs on the board under Mosaico Claw: `/shot`, `/imu`, `/button` |
 | `device/buckl_fps.py` | Measures board frame rate (decision gate) |
-| `backend/app/buckl_server.py` | Entry point: standalone demo API + device loop |
-| `backend/app/buckl/eyes.py` | EyeEngine (Python port of `apps/web/src/eyewatch/engine.ts`) |
-| `backend/app/buckl/motion.py` | Mode switch and harsh brake from the IMU |
-| `backend/app/buckl/carcheck.py` | Bedrock vision classification + fixed advice table |
-| `backend/app/buckl/agora.py` | `/speak` client, system prompt, tool declarations |
-| `backend/app/buckl/service.py` | Loops, alarm, countdown, events |
-| `backend/app/buckl/router.py` + `dashboard.html` | `/buckl/` page and agent tool endpoints |
-| `backend/tests/test_buckl_device.py` | Unit tests for the above |
+| `buckl/server.py` | Entry point: standalone demo API + device loop |
+| `buckl/device/eyes.py` | EyeEngine (Python port of `apps/web/src/eyewatch/engine.ts`) |
+| `buckl/device/motion.py` | Mode switch and harsh brake from the IMU |
+| `buckl/device/carcheck.py` | Bedrock vision classification + fixed advice table |
+| `buckl/device/agora.py` | `/speak` client, system prompt, tool declarations |
+| `buckl/device/service.py` | Loops, alarm, countdown, events |
+| `buckl/device/router.py` + `dashboard.html` | `/buckl/` page and agent tool endpoints |
+| `tests/test_device.py` | Unit tests for the above |

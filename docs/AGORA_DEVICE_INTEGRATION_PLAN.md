@@ -1,5 +1,9 @@
 # Agora agent on the ESP-Mosaico: integration plan
 
+> **Decision 11:43: one kit, and it runs the Agora device firmware (deck p.18).** That is situation **B**
+> below. Code for it is in `buckl/device/agora.py` (`DeviceAgentLink`, `BUCKL_VOICE=device`) and the
+> dashboard's **Link board voice** button. Eyes = laptop webcam. No motion sensor on the board in this setup.
+
 Written 11:40, Sat 28 Nov. Source: workshop deck Part 4 ("Put Agora voice AI on your device"), the three
 repositories it names, and our BUCKL design (`docs/BUCKL_MOSAICO_ARCHITECTURE.md`).
 
@@ -53,7 +57,7 @@ The device firmware connects to **an agent configured in Agent Studio** (Agora C
 Cloud, so we integrate at the agent, not on the board:
 
 ### 3.1 Configure the Agent Studio bot
-- **System prompt**: copy `SYSTEM_PROMPT` from `backend/app/buckl/agora.py` (calm, short, never diagnose,
+- **System prompt**: copy `SYSTEM_PROMPT` from `buckl/device/agora.py` (calm, short, never diagnose,
   `cancelAlert` on "I'm OK", pre-drive questions → `submitPredriveAnswers`).
 - **Greeting**: "Hi, I'm BUCKL. Before we drive: how many hours did you sleep last night?"
 - **Custom tools / MCP**: if Agent Studio exposes tool or MCP settings, point them at our backend through the
@@ -72,9 +76,10 @@ per conversation, so the backend must find it:
    (Console → RESTful API).
 2. `POST …/agents/{agentId}/speak` `{"text": "...", "priority": "INTERRUPT"}` (max 512 bytes; not with MLLM).
 
-Code task (≈30 min, Claude Code): add `VoiceAgent.attach(agent_id)` + `POST /buckl/voice/attach` and an
-"auto-find running agent" helper using the list API, so `service.say()` routes to the device agent when no
-laptop session is running. **Verify the list API fields and auth against the Agora docs before coding.**
+**Done:** `DeviceAgentLink` lists RUNNING agents (Basic auth, `AGORA_CUSTOMER_ID/SECRET`, optional
+`AGORA_DEVICE_CHANNEL` / `AGORA_DEVICE_AGENT_ID`), picks the newest, and calls `speak`; on 404 it looks again.
+`POST /buckl/voice/device` (dashboard: **Link board voice**) finds the agent and says a test line.
+**Still to verify on the real device session:** that the board's agent appears in the list and accepts `speak`.
 
 ### 3.3 Fallback if neither tools nor speak-into-device works
 Keep the device agent for conversation (greeting, pre-drive questions, "what does this light mean?") and keep
@@ -91,7 +96,7 @@ The board is busy, so work on everything that does not need it. In order:
 |---|---|---|---|
 | 1 | **Ask for a second kit** (section 2). | 5 min | Yes/no from organisers |
 | 2 | **Tell the groupmate**: back up / note recovery steps; the AI key is a maintenance key in mybot (hold 3 s = Wi-Fi setup); report progress at 12:15 and 12:45. | 2 min | Agreed |
-| 3 | **Laptop backend on webcam**: `pip install -r backend/requirements-device.txt`, `.env` with Agora App ID + Certificate, `BUCKL_FRAME_SOURCE=webcam`, `uvicorn backend.app.buckl_server:app --port 8000`, open `/buckl/`. | 15 min | Banner shows Alert/Tired/Eyes closed from your face |
+| 3 | **Laptop backend on webcam**: `pip install -r requirements.txt`, `.env` with Agora App ID + Certificate, `BUCKL_FRAME_SOURCE=webcam`, `uvicorn buckl.server:app --port 8000`, open `/buckl/`. | 15 min | Banner shows Alert/Tired/Eyes closed from your face |
 | 4 | **Agora voice from the laptop**: press Start voice, hear the greeting, toggle "Vehicle moving", close eyes 2 s → alarm + agent speaks. | 10 min | Works end to end (plan C is already demo-able) |
 | 5 | **Tunnel + tools**: `cloudflared tunnel --url http://localhost:8000`, set `BUCKL_PUBLIC_URL`, restart, say "I'm OK" → countdown cancels. | 10 min | Agent calls `cancelAlert` |
 | 6 | **Car Check**: set `BEDROCK_VISION_MODEL_ID` + AWS keys, print 6 warning icons + 1 blank, test on webcam. | 15 min | Readable result + hit rate |

@@ -1,0 +1,80 @@
+"""Talking to the ESP-Mosaico (device/buckl_probe.lua) and reading eyes from its frames."""
+import os
+from pathlib import Path
+
+import httpx
+
+ROOT = Path(__file__).resolve().parents[2]
+FACE_MODEL = ROOT / 'assets' / 'face_landmarker.task'
+
+
+class Board:
+    """HTTP client for the Lua routes served by Mosaico Claw."""
+
+    def __init__(self, base_url=None, http=None):
+        self.base = (base_url or os.environ.get('BUCKL_BOARD_URL', '')).rstrip('/')
+        self.http = http or httpx.Client(timeout=4)
+
+    @property
+    def configured(self):
+        return bool(self.base)
+
+    def _get(self, path):
+        response = self.http.get(f'{self.base}/api/lua/buckl{path}')
+        response.raise_for_status()
+        return response
+
+    def shot(self) -> bytes:
+        response = self._get('/shot')
+        if not response.content.startswith(b'\xff\xd8'):
+            raise RuntimeError('Board did not return a JPEG: ' + response.text[:200])
+        return response.content
+
+    def imu(self):
+        accel = self._get('/imu').json()['accel']
+        return (float(accel['x']), float(accel['y']), float(accel['z']))
+
+    def button_presses(self) -> int | None:
+        data = self._get('/button').json()
+        return int(data['presses']) if data.get('ok') else None
+
+
+class Webcam:
+    """Fallback frame source (decision gate in docs/BUCKL_MOSAICO_PLAN.md): the laptop camera."""
+
+    def __init__(self, index=0):
+        import cv2
+        self.cv2, self.cap = cv2, cv2.VideoCapture(index)
+
+    def shot(self) -> bytes:
+        ok, frame = self.cap.read()
+        if not ok:
+            raise RuntimeError('Webcam frame failed')
+        return self.cv2.imencode('.jpg', frame)[1].tobytes()
+
+
+class FaceReader:
+    """MediaPipe Face Landmarker -> (eye_closed, jaw_open, face_visible), as model.worker.ts does."""
+
+    def __init__(self, model_path=FACE_MODEL):
+        import mediapipe as mp
+        from mediapipe.tasks.python import vision
+        from mediapipe.tasks.python.core.base_options import BaseOptions
+        self.mp = mp
+        self.landmarker = vision.FaceLandmarker.create_from_options(vision.FaceLandmarkerOptions(
+            base_options=BaseOptions(model_asset_path=str(model_path)),
+            running_mode=vision.RunningMode.VIDEO, num_faces=1, output_face_blendshapes=True))
+
+    def read(self, jpeg: bytes, t_ms: int):
+        import io
+        import numpy as np
+        from PIL import Image
+        rgb = np.asarray(Image.open(io.BytesIO(jpeg)).convert('RGB'))
+        result = self.landmarker.detect_for_video(self.mp.Image(image_format=self.mp.ImageFormat.SRGB, data=rgb), t_ms)
+        if not result.face_blendshapes:
+            return 0.0, 0.0, False
+        scores = {c.category_name: c.score for c in result.face_blendshapes[0]}
+        left, right, jaw = scores.get('eyeBlinkLeft'), scores.get('eyeBlinkRight'), scores.get('jawOpen')
+        if left is None or right is None or jaw is None:
+            return 0.0, 0.0, False
+        return (left + right) / 2, jaw, True

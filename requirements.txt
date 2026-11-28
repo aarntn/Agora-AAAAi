@@ -1,0 +1,12 @@
+fastapi>=0.115
+uvicorn>=0.34
+pydantic>=2.11
+httpx>=0.28
+python-dotenv>=1.0
+mediapipe>=0.10.14
+numpy
+pillow
+opencv-python
+boto3
+agora-agents>=2.15
+pytest

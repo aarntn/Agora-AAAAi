@@ -32,11 +32,33 @@ dashboard warning light. An **Agora Conversational AI** voice agent talks the dr
 
 `python device/buckl_fps.py http://BOARD_IP` measures frame rate and saves `shot.jpg`.
 
-## Laptop backend
+## Run it
 
-The backend (EyeEngine, motion, Car Check, Agora Agents SDK voice, dashboard) currently lives on branch
-[`buckl-mosaico-hackathon`](https://github.com/aarntn/Dormathon-LaPeace-Taylors/tree/buckl-mosaico-hackathon)
-of the Dormathon repo (`backend/app/buckl/`, `backend/app/buckl_server.py`). It will be moved here.
+```bash
+pip install -r requirements.txt
+cp .env.example .env          # fill in
+uvicorn buckl.server:app --port 8000
+# open http://localhost:8000/buckl/
+python -m pytest tests -q
+```
+
+**One kit, voice on the board (current setup, workshop deck p.18).** The ESP-Mosaico runs the Agora device
+firmware and is the driver's voice device, connected to our Agent Studio bot. The laptop watches the driver
+with its webcam (MediaPipe + EyeEngine), runs the alarm and countdown, and makes the board's agent speak
+first (`BUCKL_VOICE=device`: list running agents → `speak`). The agent calls BUCKL's tools over an HTTPS tunnel.
+See [`docs/AGORA_DEVICE_INTEGRATION_PLAN.md`](docs/AGORA_DEVICE_INTEGRATION_PLAN.md).
+
+Fallback: `BUCKL_VOICE=laptop` starts an agent with the Agora Agents SDK and the dashboard uses the laptop
+mic/speaker; `BUCKL_FRAME_SOURCE=board` reads the camera/IMU from Mosaico Claw instead.
+
+| Path | What |
+|---|---|
+| `buckl/server.py` | Entry point |
+| `buckl/device/` | EyeEngine, motion, Car Check, Agora voice (device link + Agents SDK), service, routes, dashboard |
+| `buckl/core/` | Pre-drive readiness model and scoring (from the BUCKL phone app) |
+| `device/` | Mosaico Claw Lua script + frame-rate test (used only when the board runs Claw) |
+| `assets/face_landmarker.task` | MediaPipe face model |
+| `tests/` | Unit tests |
 
 ## Prior work
 

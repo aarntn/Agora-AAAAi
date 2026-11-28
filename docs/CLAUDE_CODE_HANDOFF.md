@@ -12,11 +12,11 @@ Physical AI Hackathon build. Branch: `buckl-mosaico-hackathon`. Also read `AGENT
 - Round 1 judges **do not run code**. They watch the ≤2-min video and read the README, architecture and repo (~3 min 15 s per team). Anything not shown on video does not score.
 - Never claim something works until it has run on the real board. Status words: **Code ready** (tested off-board) → **Built today** (shown on video).
 - Label simulations everywhere: vehicle movement (toggle), emergency SMS (printed), readiness model (trained on 30,000 simulated drivers), braking (board jerked by hand).
-- Never commit secrets. `.env` and `.env.*` are gitignored; the template is `device/buckl.env.example`.
+- Never commit secrets. `.env` and `.env.*` are gitignored; the template is `.env.example`.
 - Never text real contacts. Standalone mode refuses to start with real Twilio/Supabase credentials. Keep it that way.
 - **Use `esp-mosaico-vibe` only as a fallback** (Claw fails by 11:45) or for a stretch status screen. It is a full C/ESP-IDF build with a pinned IDF commit, and its first install (`iris system-update`) may replace Mosaico Claw. If used, keep the same three routes (`/api/lua/buckl/shot`, `/imu`, `/button`).
 - Do **not** flash the Agora on-device voice firmware (`mybot-esp32s31`): it replaces the Mosaico firmware and kills Mosaico Claw, the camera and IMU scripts. One board only.
-- `AGENTS.md` says ask before adding a dependency. Device packages live only in `backend/requirements-device.txt`.
+- `AGENTS.md` says ask before adding a dependency. Device packages live only in `requirements.txt`.
 - The LLM never decides urgency. Car Check: model returns one label, `ADVICE` table in code gives urgency and advice. Wording says "possible"/"may", never a diagnosis.
 - Commit messages end with:
   ```
@@ -140,7 +140,7 @@ lift it / press the AI Button and it reads a dashboard warning light (**Car Chec
 talks the driver through every event. One device, two modes, switched physically.
 
 Origin: the Dormathon BUCKL phone app (this repo, 24 h, 4 people). Hackathon-new code: `device/`,
-`backend/app/buckl/`, `backend/app/buckl_server.py`, the docs listed here. Disclose this in the README and video.
+`buckl/device/`, `buckl/server.py`, the docs listed here. Disclose this in the README and video.
 
 ---
 
@@ -152,10 +152,10 @@ ESP-Mosaico (Mosaico Claw + device/buckl_probe.lua)
   /api/lua/buckl/imu    raw accel/gyro
   /api/lua/buckl/button AI Button click count
         │ Wi-Fi HTTP (polled)
-Laptop: uvicorn backend.app.buckl_server:app --port 8000
+Laptop: uvicorn buckl.server:app --port 8000
   standalone demo API (existing, in-memory, simulated SMS)
-  + BucklService (backend/app/buckl/service.py)
-      frame loop → FaceReader (MediaPipe, apps/web/public/eyewatch/face_landmarker.task)
+  + BucklService (buckl/device/service.py)
+      frame loop → FaceReader (MediaPipe, assets/face_landmarker.task)
                  → EyeEngine (eyes.py, port of engine.ts) → alarm / 10 s countdown / simulated SMS
       IMU loop   → MotionTracker (motion.py): lifted ⇄ mounted, harsh_brake
                  → AI Button count ↑ → run_car_check
@@ -175,16 +175,16 @@ LLM: Agora-managed gpt-4o-mini by default (BUCKL_LLM=agora); BUCKL_LLM=bedrock u
 | `device/buckl_probe.lua` | Board routes. Syntax-checked, **never run on hardware** |
 | `device/buckl_fps.py` | Frames/s + latency + saves `shot.jpg` |
 | `device/README.md` | Run book (board → laptop → Agora → Car Check → tuning) |
-| `device/buckl.env.example` | Env template |
-| `backend/app/buckl_server.py` | Entry point; puts `/buckl` routes ahead of the SPA catch-all |
-| `backend/app/buckl/eyes.py` | `EyeEngine`, `EyeConfig`, `Signal` |
-| `backend/app/buckl/motion.py` | `MotionTracker`, `MotionConfig` |
-| `backend/app/buckl/carcheck.py` | `LABELS`, `ADVICE`, `parse_label`, `finding_for`, `BedrockClassifier` |
-| `backend/app/buckl/sensors.py` | `Board`, `Webcam`, `FaceReader` |
-| `backend/app/buckl/agora.py` | `VoiceAgent` (Agents SDK: start/stop/speak), `SYSTEM_PROMPT`, `tools()` |
-| `backend/app/buckl/service.py` | `BucklService` (loops, countdown, events, state) |
-| `backend/app/buckl/router.py`, `dashboard.html` | HTTP routes and the local page |
-| `backend/tests/test_buckl_device.py` | 7 tests (all 71 repo tests pass) |
+| `.env.example` | Env template |
+| `buckl/server.py` | Entry point; puts `/buckl` routes ahead of the SPA catch-all |
+| `buckl/device/eyes.py` | `EyeEngine`, `EyeConfig`, `Signal` |
+| `buckl/device/motion.py` | `MotionTracker`, `MotionConfig` |
+| `buckl/device/carcheck.py` | `LABELS`, `ADVICE`, `parse_label`, `finding_for`, `BedrockClassifier` |
+| `buckl/device/sensors.py` | `Board`, `Webcam`, `FaceReader` |
+| `buckl/device/agora.py` | `VoiceAgent` (Agents SDK: start/stop/speak), `SYSTEM_PROMPT`, `tools()` |
+| `buckl/device/service.py` | `BucklService` (loops, countdown, events, state) |
+| `buckl/device/router.py`, `dashboard.html` | HTTP routes and the local page |
+| `tests/test_device.py` | 7 tests (all 71 repo tests pass) |
 
 ### Agent tools (names: letters/digits only, per Agora)
 | Tool | Method | Does |
@@ -211,7 +211,7 @@ the Agora Web SDK. **Stop voice** → `POST /buckl/voice/stop` (leave). `GET /bu
 1. **Prove the board (gate 11:30).** Help the team upload `device/buckl_probe.lua`, run it, then `python device/buckl_fps.py http://BOARD_IP`. Fix Lua errors from the real console output (likely spots: `camera.open` format list, `image.convert`/`frame:data()` for non-JPEG frames, `button.new(7, 0)` if GPIO 7 is already claimed → return `ok=false` and fall back to motion/dashboard trigger).
    - ≥ 5 fps and sharp face → board camera. Slower → `BUCKL_FRAME_SOURCE=webcam`, record that in the README. Steady-but-slow → raise `BUCKL_MAX_FRAME_GAP_MS`.
    - Flipped camera upside-down/mirrored → `camera.set_vflip(true)` / `set_hmirror(true)` in the Lua, or rotate in `FaceReader.read`.
-2. **Run the laptop server** (`pip install -r backend/requirements-device.txt`, `.env`, `uvicorn backend.app.buckl_server:app --port 8000`), open `/buckl/`, confirm frames, eye state, tilt, button events. Check `FaceReader` on a real face (blendshape keys `eyeBlinkLeft/Right`, `jawOpen`).
+2. **Run the laptop server** (`pip install -r requirements.txt`, `.env`, `uvicorn buckl.server:app --port 8000`), open `/buckl/`, confirm frames, eye state, tilt, button events. Check `FaceReader` on a real face (blendshape keys `eyeBlinkLeft/Right`, `jawOpen`).
 3. **Tune motion** from real readings (`MotionConfig`: `lift_angle_deg`, `lift_hold_ms`, `brake_ratio`). Re-zero via the dashboard after mounting.
 4. **Agora**: set App ID + Certificate, start the tunnel, set `BUCKL_PUBLIC_URL`, press **Start voice**. Verify: greeting plays, pre-drive questions → `submitPredriveAnswers`, microsleep → agent speaks first, "I'm OK" → `cancelAlert`. If Agora-managed Deepgram/MiniMax/gpt-4o-mini are rejected for this account, switch vendors in `VoiceAgent.build_agent` (BYOK) and note it. Bedrock LLM is optional (`BUCKL_LLM=bedrock`).
 5. **Car Check**: set `BEDROCK_VISION_MODEL_ID` (model with image input enabled in the Region; confirm in the Bedrock console). Print 6 icons + 1 blank, 5 runs each, write the hit rate into the README.
