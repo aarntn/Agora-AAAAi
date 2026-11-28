@@ -150,7 +150,7 @@ local function listen(ms, tyre_mode)
       vib[#vib + 1] = { s.accel.x, s.accel.y, s.accel.z }
       if #frames % 3 == 1 then        -- live bars on the board's screen (screen job draws them)
         pcall(sync.queue_send, "buckl_scr", json.encode({
-          title = tyre_mode and "TAP TYRE" or "LISTENING", color = "#0A9DFF",
+          title = tyre_mode and "TAP TYRE" or "LISTENING", color = "#0369A1",
           line = tyre_mode and "Tap the tread 3 times" or "Hold me near the engine",
           hint = string.format("%d s", (ms - (system.millis() - t0)) // 1000 + 1), bars = sp.bands }), 0)
       end

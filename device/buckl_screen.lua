@@ -69,7 +69,7 @@ local function wrap(text, size, max_w) -- greedy word wrap -> list of lines
   return lines
 end
 
-local NO_LINK = { title = "NO LINK", color = "#64748B", line = "Kopilot can't see you. Drive carefully.",
+local NO_LINK = { title = "NO LINK", color = "#475569", line = "Kopilot can't see you. Drive carefully.",
                   hint = "Waiting for the laptop..." }
 
 -- s: screen JSON; dark: alarm flash phase; show_car: Car Check panel visible

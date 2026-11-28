@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>KopiLot Board Preview</title>
+<link rel="icon" href="data:,">
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@500;700;800&display=swap" rel="stylesheet">
 <style>
   /* Reference rendering of /buckl/device/screen: the firmware should draw the same thing on the LCD. */
@@ -12,7 +13,7 @@
     box-shadow:0 12px 30px rgba(27,42,78,.18),inset 0 1px 0 rgba(255,255,255,.06);width:min(420px,100%)}
   .cam{width:10px;height:10px;border-radius:50%;background:#0b0e14;border:2px solid #333b4d;margin:0 auto 12px}
   /* 320x240 LCD, scaled up. Everything inside is what the firmware draws. */
-  .lcd{position:relative;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:#0A9DFF;
+  .lcd{position:relative;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:#0369A1;
     display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:6% 7%;color:#fff}
   .lcd.flash{animation:flash .5s steps(1) infinite}
   @keyframes flash{50%{filter:brightness(.55)}}
@@ -20,7 +21,7 @@
   #line{margin-top:10px;font-size:clamp(13px,4vw,17px);font-weight:600;opacity:.95}
   #count{font-size:clamp(40px,16vw,72px);font-weight:800;line-height:1;margin-top:6px}
   #hint{position:absolute;left:0;right:0;bottom:0;padding:6px 10px;font-size:12px;font-weight:700;background:rgba(0,0,0,.22)}
-  #car{position:absolute;inset:0;display:none;flex-direction:column;justify-content:center;padding:8%;background:#0A9DFF;text-align:left}
+  #car{position:absolute;inset:0;display:none;flex-direction:column;justify-content:center;padding:8%;background:#0369A1;text-align:left}
   #car b{font-size:22px;line-height:1.1}#car .u{margin:8px 0;font-weight:800}#car p{margin:0;font-size:13px;opacity:.95}
   #link{position:absolute;top:6px;right:8px;font-size:10px;font-weight:700;opacity:.8}
   .controls{display:flex;justify-content:center;margin-top:18px}
@@ -55,7 +56,7 @@ async function tick(){
     if(s.car&&s.car.at!==carAt){carAt=s.car.at;carUntil=Date.now()+10000;
       $('carT').textContent=s.car.title;$('carU').textContent=s.car.urgency;$('carA').textContent=s.car.advice;}
     $('car').style.display=Date.now()<carUntil?'flex':'none';
-  }catch(e){if(++fails>=3){$('lcd').style.background='#64748B';$('lcd').classList.remove('flash');
+  }catch(e){if(++fails>=3){$('lcd').style.background='#475569';$('lcd').classList.remove('flash');
     $('title').textContent='NO LINK';$('line').textContent='Laptop not reachable';$('hint').textContent='';$('count').textContent='';}}
 }
 $('ai').onclick=async()=>{const r=await (await fetch('/buckl/board/press',{method:'POST'})).json();$('link').textContent=r.action||'';tick();};

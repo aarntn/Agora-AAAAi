@@ -3,13 +3,13 @@
 import re
 
 SCREEN = {  # state -> (title, colour) for the ESP-Mosaico screen
-    'alert': ('ALERT', '#22C58B'), 'tired': ('TIRED', '#F5A524'), 'microsleep': ('EYES CLOSED', '#FF4D5E'),
-    'lost': ('NO FACE', '#64748B'), 'alarm': ('WAKE UP', '#FF4D5E'), 'car_check': ('CAR CHECK', '#0A9DFF'),
+    'alert': ('ALERT', '#047857'), 'tired': ('TIRED', '#B45309'), 'microsleep': ('EYES CLOSED', '#C81E1E'),
+    'lost': ('NO FACE', '#475569'), 'alarm': ('WAKE UP', '#C81E1E'), 'car_check': ('CAR CHECK', '#0369A1'),
 }
 
 
-VERDICT = {'safe': ('READY TO DRIVE', '#22C58B'), 'caution': ('BREAK FIRST', '#F5A524'),
-           'high': ("DON'T DRIVE", '#FF4D5E')}
+VERDICT = {'safe': ('READY TO DRIVE', '#047857'), 'caution': ('BREAK FIRST', '#B45309'),
+           'high': ("DON'T DRIVE", '#C81E1E')}
 
 
 def _screen_en(s, car=None):
@@ -21,19 +21,19 @@ def _screen_en(s, car=None):
         wheel = tap['wheel']
         last = tap.get('last_take') or {}
         if not wheel:
-            return base | {'state': 'tyre_tap', 'title': 'TYRE TAP DONE', 'color': '#0A9DFF',
+            return base | {'state': 'tyre_tap', 'title': 'TYRE TAP DONE', 'color': '#0369A1',
                            'line': 'Compare on laptop', 'hint': 'Tap: exit Tyre Tap'}
         count = tap['wheels'].get(wheel, {}).get('take_count', 0)
         retry = last.get('wheel') == wheel and last.get('reason')
         hint = ('Tap: retry' if retry else 'Tap: record 3 taps')
-        return base | {'state': 'tyre_tap', 'title': 'TYRE TAP', 'color': '#0A9DFF',
+        return base | {'state': 'tyre_tap', 'title': 'TYRE TAP', 'color': '#0369A1',
                        'line': wheel.replace('_', ' ').title() + f' - take {count + 1}/2',
                        'hint': 'Hold still' if tap['busy'] else hint}
     walk = s.get('walkaround')
     if walk and walk.get('started') and phase in ('predrive', 'ready') and s['mode'] != 'car_check':
         return base | walkaround_screen(walk)
     if s['mode'] != 'car_check' and phase == 'predrive':
-        return base | {'state': 'predrive', 'title': 'PRE-DRIVE CHECK', 'color': '#0A9DFF',
+        return base | {'state': 'predrive', 'title': 'PRE-DRIVE CHECK', 'color': '#0369A1',
                        'line': "Answer Kopilot's 4 questions", 'hint': 'Tap: skip & start'}
     if s['mode'] != 'car_check' and phase == 'ready':
         level = (s.get('predrive') or {}).get('level', 'safe')
@@ -42,11 +42,11 @@ def _screen_en(s, car=None):
                        'line': ((s.get('predrive') or {}).get('plan') or '')[:60], 'hint': 'Tap: start trip'}
     if s['mode'] != 'car_check' and phase == 'summary':
         m = s.get('summary') or {}
-        return base | {'state': 'summary', 'title': 'TRIP DONE', 'color': '#6C5CFF',
+        return base | {'state': 'summary', 'title': 'TRIP DONE', 'color': '#5B3FD9',
                        'line': f"{m.get('minutes', 0)} min · {m.get('alerts', 0)} alerts", 'hint': 'Tap: new trip',
                        'verdict': m.get('verdict', '')}
     key = 'car_check' if s['mode'] == 'car_check' else 'alarm' if s['alarm'] else s['driver_state']
-    title, colour = SCREEN.get(key, (key.upper(), '#64748B'))
+    title, colour = SCREEN.get(key, (key.upper(), '#475569'))
     countdown = None if s['countdown_seconds'] is None else int(-(-s['countdown_seconds'] // 1))
     if countdown is not None:
         line = f'Say "I am OK" or tap the screen ({countdown}s)'
@@ -68,7 +68,7 @@ def _screen_en(s, car=None):
     return out
 
 
-WALK_COLOUR = {'ok': '#22C58B', 'monitor': '#0A9DFF', 'soon': '#F5A524', 'stop': '#FF4D5E'}
+WALK_COLOUR = {'ok': '#047857', 'monitor': '#0369A1', 'soon': '#B45309', 'stop': '#C81E1E'}
 NEXT_STEP = {'front_left': 'front left tyre', 'front_right': 'front right tyre', 'rear_left': 'rear left tyre',
              'rear_right': 'rear right tyre'}
 
@@ -89,7 +89,7 @@ def walkaround_screen(walk):
         line = 'Point me at the dashboard'
     else:
         line = 'Engine on, hold me near the bonnet'
-    return {'state': 'walkaround', 'title': 'CAR WALKAROUND', 'color': WALK_COLOUR.get(summary['level'], '#0A9DFF'),
+    return {'state': 'walkaround', 'title': 'CAR WALKAROUND', 'color': WALK_COLOUR.get(summary['level'], '#0369A1'),
             'line': line, 'verdict': progress, 'hint': 'Tap or say "ready"'}
 
 

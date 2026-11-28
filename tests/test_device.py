@@ -508,7 +508,7 @@ def test_car_walkaround_by_tool_and_by_tap(monkeypatch):
     assert report['step'] == 'done' and report['summary']['level'] == 'stop'      # temperature light: stop
     assert any('squeal' in p for p in report['summary']['problems'])
     s = screen_for(service.state())
-    assert s['title'] == 'CAR CHECKED' and s['color'] == '#FF4D5E' and s['hint'] == 'Tap: start trip'
+    assert s['title'] == 'CAR CHECKED' and s['color'] == '#C81E1E' and s['hint'] == 'Tap: start trip'
     assert service.press_button()['action'] == 'start_trip'
     # after the trip the board shows the trip summary, not the old walkaround
     assert service.walkaround is None
