@@ -155,6 +155,7 @@ class BucklService:
             return {'phase': 'driving', 'started': False}
         self.phase, self.moving, self.summary = 'driving', True, None
         self.trip_started, self.trip_counts = time.time(), {}
+        self.walkaround = None                       # the walkaround belongs before the trip; results were spoken
         with self.lock:
             self.eyes.set_moving(True)
         self._event('trip_started', predrive=(self.predrive or {}).get('level', 'skipped'))
@@ -187,7 +188,7 @@ class BucklService:
         """The ESP-Mosaico AI button (short press). Its meaning follows the journey stage."""
         s = self.state()
         walk = self.walkaround
-        if walk and walk['step'] != 'done' and s['phase'] in ('predrive', 'ready', 'summary'):
+        if walk and walk['step'] != 'done' and s['phase'] in ('predrive', 'ready'):
             step = walk['step']                     # a tap runs the current walkaround step
             if step == 'tyres':
                 target = lambda: self._say_finding(self.check_tyre(''))

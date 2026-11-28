@@ -17,7 +17,7 @@ def _screen_en(s, car=None):
     phase = s.get('phase', 'driving')
     base = {'phase': phase, 'alarm': False, 'countdown': None, 'perclos': s['perclos'], 'fps': s['fps']}
     walk = s.get('walkaround')
-    if walk and walk.get('started') and phase != 'driving' and s['mode'] != 'car_check':
+    if walk and walk.get('started') and phase in ('predrive', 'ready') and s['mode'] != 'car_check':
         return base | walkaround_screen(walk)
     if s['mode'] != 'car_check' and phase == 'predrive':
         return base | {'state': 'predrive', 'title': 'PRE-DRIVE CHECK', 'color': '#0A9DFF',

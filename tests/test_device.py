@@ -510,6 +510,10 @@ def test_car_walkaround_by_tool_and_by_tap(monkeypatch):
     s = screen_for(service.state())
     assert s['title'] == 'CAR CHECKED' and s['color'] == '#FF4D5E' and s['hint'] == 'Tap: start trip'
     assert service.press_button()['action'] == 'start_trip'
+    # after the trip the board shows the trip summary, not the old walkaround
+    assert service.walkaround is None
+    service.end_trip()
+    assert screen_for(service.state())['title'] == 'TRIP DONE'
 
 
 def test_buckl_speaks_its_own_alerts_in_the_drivers_language(monkeypatch):
