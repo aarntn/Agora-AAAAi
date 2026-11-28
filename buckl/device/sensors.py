@@ -38,6 +38,12 @@ class Board:
         data = self._get('/button').json()
         return int(data['presses']) if data.get('ok') else None
 
+    def show(self, screen: dict) -> dict:
+        """Push the screen JSON to the board (Lua route POST /screen draws it). Returns the board's reply."""
+        response = self.http.post(f'{self.base}/api/lua/buckl/screen', json=screen)
+        response.raise_for_status()
+        return response.json()
+
 
 class Webcam:
     """Fallback frame source (decision gate in docs/BUCKL_MOSAICO_PLAN.md): the laptop camera."""

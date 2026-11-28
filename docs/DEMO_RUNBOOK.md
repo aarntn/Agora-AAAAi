@@ -17,8 +17,9 @@ The laptop runs BUCKL's backend and stays out of the shot (or in the corner as "
 1. `python -m uvicorn buckl.server:app --host 0.0.0.0 --port 8000` and `cloudflared tunnel --url http://localhost:8000`.
    If the tunnel URL changed: update `BUCKL_PUBLIC_URL`, restart, and update the tools in Agent Studio.
 2. Open **Preflight** → everything required is green.
-3. Board: talking (Agent Studio conversation running) → dashboard **Link board voice** → board says "BUCKL is connected."
-4. Board screen shows blue **PRE-DRIVE CHECK** (preflight: "Board polling the screen" green).
+3. Board on Claw with `buckl_probe.lua` running; `.env` has `BUCKL_FRAME_SOURCE=board`, `BUCKL_BOARD_URL`.
+   Dashboard → **Laptop voice** → hear the greeting. Put the laptop speaker next to the board.
+4. Board screen shows blue **PRE-DRIVE CHECK** (preflight: board camera, IMU, screen link green).
 5. Car Check: try two cards from the sheet; note hits for the slide ("5 of 6 read correctly").
 6. Dashboard → Trip → **New trip** so the take starts clean.
 
@@ -42,7 +43,7 @@ contact" (simulated; nothing is sent). Say "simulated" in the voice-over.
 
 | Symptom | Do |
 |---|---|
-| Board voice silent | Dashboard → **Laptop voice** (keep the board screen in shot); say so in the voice-over |
+| Voice silent | Dashboard → stop and start **Laptop voice**; allow the mic; check the speaker volume |
 | Board screen frozen / NO LINK | Same Wi-Fi? Firewall prompt? Otherwise film `/buckl/board` and say "board UI preview" |
 | Agent doesn't call tools | Check the tunnel (preflight). The board's AI button drives the whole journey without voice |
 | Car Check says "could not read" | Hold the card flat, 20–30 cm away, light off the screen glare; press again. Use oil/check engine (most reliable) |
@@ -50,11 +51,13 @@ contact" (simulated; nothing is sent). Say "simulated" in the voice-over.
 
 ## What we can honestly claim
 
-- Voice runs **on the ESP-Mosaico** (Agora device firmware + Agent Studio). BUCKL makes it speak first through the
-  Agora REST `speak` API.
-- The ESP-Mosaico is the driver's interface: screen, AI button, voice (and camera if firmware task B lands).
-- Eye-closure detection runs on the laptop (MediaPipe). Motion is simulated (starting a trip = moving); emergency
-  texts are simulated.
+- **Plan C+ (decided 12:40):** the ESP-Mosaico runs Mosaico Claw and is BUCKL's camera, motion sensor (harsh
+  braking, lift), AI button and screen. Voice is an **Agora Conversational AI agent** using the laptop's mic and
+  speaker (Agents SDK); BUCKL makes it speak first on alerts and it calls BUCKL's tools over the tunnel.
+- On-device Agora voice (Agent Studio firmware) is **future work**: the firmware build passed and the factory
+  image is backed up, but the port didn't fit before the freeze. Say this; it shows we tried the real route.
+- Eye-closure detection runs on the laptop (MediaPipe) from the board's frames. "Moving" starts with the trip
+  (no vehicle speed); harsh braking comes from the board's real IMU. Emergency texts are simulated.
 - Car Check: a free offline matcher (OpenCV shape matching, on the laptop) recognises the 6 standard symbols on our
   test sheet; it is not a general vision model. Only the label is machine-picked; the advice comes from our own
   table and says "possible cause, not a diagnosis". If the Agent Studio agent can see the board camera, it can

@@ -1,5 +1,47 @@
 # Handover: the ESP-Mosaico is BUCKL's interface
 
+## DECISION 12:40: plan C+ (board stays on Mosaico firmware). Do this, not the firmware port.
+
+The Agent Studio port is 1–2 h and would land at or after the 14:00 freeze. Instead the board keeps Mosaico Claw
+and becomes BUCKL's **eyes, motion sensor, button and screen**; Agora voice runs from the laptop (works today).
+That is more real hardware on video than the port (camera + IMU + button + screen vs. mic/speaker only).
+
+```
+ ESP-Mosaico (Mosaico Claw + device/buckl_probe.lua)           Laptop (buckl/, uvicorn)
+ ┌──────────────────────────────────────┐  GET /api/lua/buckl/shot  ┌───────────────────────────────┐
+ │ camera 320x240 JPEG                   │ ◀──────────────────────── │ EyeEngine (MediaPipe)         │
+ │ BMI270 IMU (harsh brake, lift)        │  GET /imu, /button        │ journey, alerts, countdown    │
+ │ AI button (GPIO 7)                    │ ◀──────────────────────── │ Car Check (offline matcher)   │
+ │ 480x480 screen: BUCKL state           │  POST /screen (JSON)      │ Agora voice agent (laptop mic │
+ └──────────────────────────────────────┘ ◀──────────────────────── │ + speaker), tools via tunnel  │
+                                                                     └───────────────────────────────┘
+```
+
+**Board person, now (≈20 min):**
+1. Restore the factory image: the one-line esptool command in `~/esp/backups/RESTORE.txt` (or flash official
+   firmware from mosaico.ai/en/firmware). Don't flash mybot.
+2. Hold Power → Vibe Mode → Wi-Fi (same network as the laptop) → Download → code **100000** → Mosaico Claw → run.
+3. Pull this repo. In Claw's web page: Files → upload `device/buckl_probe.lua` → console:
+   `lua --run-async --path <uploaded path>`. It prints its URL; send the **board IP** to the laptop person.
+4. Check: `python device/buckl_fps.py http://BOARD_IP` (≥ 5 fps, sharp face at ~50 cm).
+
+**Board person's coding agent (≈30 min, the one open item):** `buckl_probe.lua` now has `POST /screen`. The
+laptop pushes the screen JSON there every change. `draw()` guesses a `display` module API and reports
+`drawn=false` with the reason if that is wrong. Implement `draw()` with **Claw's real display API** (480×480):
+background = `color`, big centred `title`, `line` below, `countdown` as a big number when set, `hint` at the
+bottom, flash while `alarm`. Reference rendering: `http://<laptop>:8000/buckl/board` (localhost only; ask the
+laptop person for a screenshot). Optional: vibration on `alarm` (`buzz()`).
+If the screen isn't drawing by **13:45**, film with the laptop's board preview in the corner and say so.
+
+**Laptop person:** `.env` → `BUCKL_FRAME_SOURCE=board`, `BUCKL_BOARD_URL=http://BOARD_IP`, `BUCKL_VOICE=laptop`;
+restart; open `/buckl/preflight` (board checks must be green); dashboard → **Laptop voice**; Trip → New trip.
+Tested end to end against a simulated Claw board (same routes): 30 fps from `/shot`, IMU read, AI button
+started the trip, screen pushes followed the journey, all preflight board checks green.
+
+---
+
+*Everything below is the earlier firmware-route plan (Agent Studio on the board). Not doing it today.*
+
 Sat 28 Nov, 12:20. For whoever has the board (and their coding agent), and whoever runs the laptop.
 
 **The rule:** the driver only uses the ESP-Mosaico. It talks (Agora voice), shows BUCKL's state on its screen,

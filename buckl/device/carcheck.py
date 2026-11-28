@@ -39,7 +39,8 @@ PROMPT = ('You are looking at a photo of a car dashboard warning light or icon. 
 
 def parse_label(text: str) -> str:
     try:
-        label = json.loads(re.search(r'\{.*\}', text, re.S).group(0)).get('label', '')
+        text = text[:2000]
+        label = json.loads(re.search(r'\{[^{}]{0,300}\}', text).group(0)).get('label', '')
     except (AttributeError, ValueError):
         label = text
     label = str(label).strip().lower().replace(' ', '_').replace('-', '_')
@@ -118,6 +119,9 @@ class LocalMatcher:
     def extract(self, bgr):
         """-> (tone, square binary mask of the lit symbol) or None."""
         cv2, np = self.cv2, self.np
+        if max(bgr.shape[:2]) > 960:                     # bound compute: frames are 320x240 anyway
+            f = 960 / max(bgr.shape[:2])
+            bgr = cv2.resize(bgr, None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
         hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
         h, s, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
         lit = (s >= 140) & (v >= 150)                  # glowing lamps are far more saturated than skin
@@ -127,7 +131,7 @@ class LocalMatcher:
         if mask.sum() < 0.0015 * mask.size:
             return None
         # merge the strokes of one symbol, keep the biggest cluster
-        k = max(5, int(0.08 * max(mask.shape)))
+        k = min(77, max(5, int(0.08 * max(mask.shape))))
         merged = cv2.dilate(mask, np.ones((k, k), np.uint8))
         count, labels, stats, _ = cv2.connectedComponentsWithStats(merged)
         if count < 2:

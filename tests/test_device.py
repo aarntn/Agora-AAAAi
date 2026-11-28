@@ -296,7 +296,7 @@ def test_demo_pages_preview_and_preflight(monkeypatch):
     assert client.get('/buckl/state').json()['board']['online'] is True
     report = client.get('/buckl/preflight.json').json()
     names = {c['name']: c for c in report['checks']}
-    assert names['Board polling the screen']['ok'] and not names['Tunnel reaches the tools']['ok']
+    assert names['Board screen link']['ok'] and not names['Tunnel reaches the tools']['ok']
     assert report['ready'] is False and names['Tunnel reaches the tools']['fix']
 
 
@@ -340,7 +340,27 @@ def test_free_offline_car_check_and_agent_vision_route(monkeypatch):
     client = TestClient(create_buckl_app(service))
     result = client.post('/buckl/tools/reportWarningLight', headers={'X-BUCKL-Token': 'tool'},
                          json={'label': 'brake'}).json()
-    assert result['urgency'] == 'stop' and result['source'] == 'agent_vision' and service.car_check['label'] == 'brake'
+    assert result['urgency'] == 'stop' and result['source'] == 'agent_vision (unverified)' and service.car_check['label'] == 'brake'
     made_up = client.post('/buckl/tools/reportWarningLight', headers={'X-BUCKL-Token': 'tool'},
                           json={'label': 'engine on fire'}).json()
     assert made_up['label'] == 'unreadable' and not made_up['readable']
+
+
+def test_plan_c_board_on_claw_button_and_screen_push():
+    """Board stays on Mosaico Claw: its AI button drives the journey; the laptop pushes the screen to it."""
+    import httpx
+    from buckl.device.screen import screen_for
+    from buckl.device.sensors import Board
+    service, _ = make_service()
+    service.on_button(0)                       # first poll = baseline
+    service.on_button(1)                       # a press
+    assert service.phase == 'driving' and service.board_status()['online']
+    pushed = []
+
+    def handler(request):
+        pushed.append((request.url.path, request.read()))
+        return httpx.Response(200, json={'ok': True, 'drawn': False, 'reason': 'no display module'})
+    board = Board('http://board', http=httpx.Client(transport=httpx.MockTransport(handler)))
+    reply = board.show(screen_for(service.state(), service.car_check))
+    assert pushed[0][0] == '/api/lua/buckl/screen' and b'"state"' in pushed[0][1]
+    assert reply['drawn'] is False

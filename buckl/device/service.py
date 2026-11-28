@@ -38,7 +38,7 @@ class BucklService:
         self.events: list[dict] = []
         self.car_check: dict | None = None
         self.fps = 0.0
-        self.errors = {'camera': '', 'imu': '', 'button': ''}
+        self.errors = {'camera': '', 'imu': '', 'button': '', 'screen': ''}
         self._button_seen: int | None = None
         self._last_state = 'alert'
         # Driver journey: predrive -> ready -> driving -> summary -> (new trip) predrive
@@ -47,7 +47,7 @@ class BucklService:
         self.trip_started: float | None = None
         self.trip_events_from = 0
         self.summary: dict | None = None
-        self.board_seen = {'screen': 0.0, 'button': 0.0, 'frame': 0.0}   # last ESP-Mosaico requests
+        self.board_seen = {'screen': 0.0, 'button': 0.0, 'frame': 0.0, 'imu': 0.0}   # last ESP-Mosaico requests
         self._stop = threading.Event()
         self._threads: list[threading.Thread] = []
 
@@ -159,7 +159,7 @@ class BucklService:
     def board_status(self):
         now = time.time()
         ago = {k: (round(now - v, 1) if v else None) for k, v in self.board_seen.items()}
-        return {'online': ago['screen'] is not None and ago['screen'] < 3, 'seconds_ago': ago}
+        return {'online': any(a is not None and a < 3 for a in ago.values()), 'seconds_ago': ago}
 
     def new_trip(self):
         if self.end_trip().get('reason') == 'alert_active':
@@ -185,8 +185,8 @@ class BucklService:
             self._button_seen = presses
         elif presses > self._button_seen:
             self._button_seen = presses
-            self._event('ai_button')
-            threading.Thread(target=self.run_car_check, daemon=True).start()
+            self.board_seen['button'] = time.time()
+            self.press_button()          # same meaning as on the firmware route: follows the journey stage
 
     # ---- car check --------------------------------------------------------------------------
     def run_car_check(self):
@@ -213,7 +213,7 @@ class BucklService:
     def report_car_check(self, label, source='agent_vision'):
         """A label picked elsewhere (the Agent Studio agent looking through the board camera).
         Same rule as our own classifier: only the label crosses over; advice comes from ADVICE."""
-        result = finding_for(label) | {'source': source, 'stub': False,
+        result = finding_for(label) | {'source': source, 'verified': False, 'stub': False,
                                        'at': datetime.now(timezone.utc).isoformat()}
         self.car_check = result
         self._event('car_check', label=result['label'], source=source)
@@ -246,6 +246,8 @@ class BucklService:
         while not self._stop.is_set():
             try:
                 jpeg = self.frames.shot()
+                if self.frames is self.board:
+                    self.board_seen['frame'] = time.time()
                 self.on_frame(jpeg, now_ms())
                 self.errors['camera'] = ''
                 count += 1
@@ -262,6 +264,7 @@ class BucklService:
         while not self._stop.is_set():
             try:
                 self.on_imu(self.board.imu(), now_ms())
+                self.board_seen['imu'] = time.time()
                 self.errors['imu'] = ''
             except Exception as error:
                 self.errors['imu'] = str(error)[:200]
@@ -277,10 +280,31 @@ class BucklService:
                     self.errors['button'] = str(error)[:200]
             time.sleep(.05)
 
+    def _screen_loop(self):
+        """Plan C (board on Mosaico Claw): push the screen JSON to the board's Lua /screen route.
+        Sends on every change, and at least every 2 s so a rebooted board catches up."""
+        from .screen import screen_for
+        last, sent_at = None, 0.0
+        while not self._stop.is_set():
+            screen = screen_for(self.state(), self.car_check)
+            key = {k: v for k, v in screen.items() if k not in ('perclos', 'fps')}
+            if key != last or time.time() - sent_at > 2:
+                try:
+                    reply = self.board.show(screen)
+                    last, sent_at = key, time.time()
+                    self.board_seen['screen'] = sent_at
+                    self.errors['screen'] = '' if reply.get('drawn', True) else f"board got it, not drawn: {reply.get('reason', '')}"[:200]
+                except Exception as error:
+                    self.errors['screen'] = str(error)[:200]
+                    time.sleep(1)
+            time.sleep(.25)
+
     def start(self):
         if self._threads:
             return
         targets = [self._frame_loop] + ([self._imu_loop] if self.board.configured else [])
+        if self.board.configured and hasattr(self.board, 'show'):
+            targets.append(self._screen_loop)
         self._threads = [threading.Thread(target=t, daemon=True) for t in targets]
         for thread in self._threads:
             thread.start()

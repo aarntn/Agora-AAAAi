@@ -22,62 +22,13 @@ from ..core.models import PreDrive
 from ..core.scoring import predrive_score
 from .agora import SYSTEM_PROMPT, tools
 from .carcheck import parse_label
+from .screen import screen_for
 
 PAGE = Path(__file__).with_name('dashboard.html')
 BOARD_PAGE = Path(__file__).with_name('board.html')
 SHEET_PAGE = Path(__file__).with_name('carcheck_sheet.html')
 PREFLIGHT_PAGE = Path(__file__).with_name('preflight.html')
 MAX_FRAME = 512 * 1024
-
-
-SCREEN = {  # state -> (title, colour) for the ESP-Mosaico screen
-    'alert': ('ALERT', '#22C58B'), 'tired': ('TIRED', '#F5A524'), 'microsleep': ('EYES CLOSED', '#FF4D5E'),
-    'lost': ('NO FACE', '#64748B'), 'alarm': ('WAKE UP', '#FF4D5E'), 'car_check': ('CAR CHECK', '#0A9DFF'),
-}
-
-
-VERDICT = {'safe': ('READY TO DRIVE', '#22C58B'), 'caution': ('BREAK FIRST', '#F5A524'),
-           'high': ("DON'T DRIVE", '#FF4D5E')}
-
-
-def screen_for(s, car=None):
-    """Everything the board's screen needs, flat and short (fits small LCD fonts)."""
-    phase = s.get('phase', 'driving')
-    base = {'phase': phase, 'alarm': False, 'countdown': None, 'perclos': s['perclos'], 'fps': s['fps']}
-    if s['mode'] != 'car_check' and phase == 'predrive':
-        return base | {'state': 'predrive', 'title': 'PRE-DRIVE CHECK', 'color': '#0A9DFF',
-                       'line': "Answer BUCKL's 4 questions", 'hint': 'AI: skip & start'}
-    if s['mode'] != 'car_check' and phase == 'ready':
-        level = (s.get('predrive') or {}).get('level', 'safe')
-        title, colour = VERDICT.get(level, VERDICT['safe'])
-        return base | {'state': 'ready', 'title': title, 'color': colour, 'level': level,
-                       'line': ((s.get('predrive') or {}).get('plan') or '')[:60], 'hint': 'AI: start trip'}
-    if s['mode'] != 'car_check' and phase == 'summary':
-        m = s.get('summary') or {}
-        return base | {'state': 'summary', 'title': 'TRIP DONE', 'color': '#6C5CFF',
-                       'line': f"{m.get('minutes', 0)} min · {m.get('alerts', 0)} alerts", 'hint': 'AI: new trip',
-                       'verdict': m.get('verdict', '')}
-    key = 'car_check' if s['mode'] == 'car_check' else 'alarm' if s['alarm'] else s['driver_state']
-    title, colour = SCREEN.get(key, (key.upper(), '#64748B'))
-    countdown = None if s['countdown_seconds'] is None else int(-(-s['countdown_seconds'] // 1))
-    if countdown is not None:
-        line = f'Say "I am OK" or press AI ({countdown}s)'
-    elif s['emergency_sms']:
-        line = 'Contact alerted (demo). Pull over.'
-    elif key == 'car_check':
-        line = 'Show the warning light, press AI'
-    elif key == 'tired':
-        line = 'Take a 15-min break soon'
-    elif key == 'lost':
-        line = 'Face the camera'
-    else:
-        line = 'Driving' if s['moving'] else 'Parked'
-    out = base | {'state': key, 'title': title, 'line': line, 'color': colour, 'alarm': bool(s['alarm']),
-                  'countdown': countdown, 'hint': 'AI: I am OK' if countdown is not None or s['alarm'] else 'AI: Car Check'}
-    if car and car.get('label') and car.get('at'):
-        out['car'] = {'title': car.get('title') or 'Unreadable', 'urgency': car.get('urgency_label', ''),
-                      'advice': (car.get('advice') or '')[:120], 'at': car['at']}
-    return out
 
 
 def run_preflight(service, tool_token, device_token):
@@ -124,12 +75,20 @@ def run_preflight(service, tool_token, device_token):
     board = s['board']
     add('Board', 'Device token set in .env', bool(env('BUCKL_DEVICE_TOKEN')),
         'set' if env('BUCKL_DEVICE_TOKEN') else 'generated per run', 'Set BUCKL_DEVICE_TOKEN in .env')
-    add('Board', 'Board polling the screen', board['online'],
+    add('Board', 'Board screen link', board['online'],
         f"last poll {board['seconds_ago']['screen']} s ago" if board['seconds_ago']['screen'] is not None else 'never',
-        'Firmware task A; same Wi-Fi (or the tunnel); Windows firewall allows Python', required=False)
+        'Firmware route only (plan C pushes to the board instead)', required=False)
+    plan_c = os.environ.get('BUCKL_FRAME_SOURCE') == 'board'
+    ago = board['seconds_ago']
+    add('Board', 'Board motion sensor (IMU)', ago['imu'] is not None and ago['imu'] < 3,
+        f"last sample {ago['imu']} s ago" if ago['imu'] is not None else 'never',
+        'Claw running buckl_probe.lua? BUCKL_BOARD_URL=http://BOARD_IP in .env', required=plan_c)
+    add('Board', 'Board screen drawing', ago['screen'] is not None and ago['screen'] < 5 and not s['errors'].get('screen'),
+        s['errors'].get('screen') or (f"pushed {ago['screen']} s ago" if ago['screen'] is not None else 'never'),
+        'Lua draw() in buckl_probe.lua needs Claw\'s display API (see the TODO in the file)', required=False)
     add('Board', 'Board camera frames', board['seconds_ago']['frame'] is not None and board['seconds_ago']['frame'] < 3,
         f"last frame {board['seconds_ago']['frame']} s ago" if board['seconds_ago']['frame'] is not None else 'never',
-        'Firmware task B and BUCKL_FRAME_SOURCE=push (stretch)', required=False)
+        'Plan C: BUCKL_FRAME_SOURCE=board + BUCKL_BOARD_URL; firmware route: push', required=plan_c)
 
     add('Car Check', 'Car Check engine ready', s['car_check_ready'],
         type(service.classifier).__name__ if s['car_check_ready'] else 'no credentials',
@@ -315,8 +274,10 @@ def build_router(service) -> APIRouter:
     @router.post('/tools/reportWarningLight')
     async def report_warning_light(request: Request, x_buckl_token: str | None = Header(default=None)):
         check(x_buckl_token)
+        if int(request.headers.get('content-length') or 0) > 1024:
+            raise HTTPException(413, 'Too large')
         body = await request.json()
-        return service.report_car_check(parse_label(str(body.get('label', ''))))
+        return service.report_car_check(parse_label(str(body.get('label', ''))[:64]), source='agent_vision (unverified)')
 
     @router.get('/tools/getCarCheck')
     def get_car_check(x_buckl_token: str | None = Header(default=None)):
