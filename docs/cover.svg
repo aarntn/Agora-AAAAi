@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <rect width="1600" height="900" fill="#1B2A4E"/>
+  <circle cx="1220" cy="450" r="330" fill="#22355f"/>
+  <g transform="translate(1040 300)">
+    <rect width="360" height="300" rx="36" fill="#0B1220" stroke="#3BC48D" stroke-width="6"/>
+    <circle cx="120" cy="120" r="34" fill="none" stroke="#fff" stroke-width="10"/>
+    <circle cx="240" cy="120" r="34" fill="none" stroke="#fff" stroke-width="10"/>
+    <path d="M206 120 h68" stroke="#fff" stroke-width="10" stroke-linecap="round"/>
+    <circle cx="120" cy="120" r="12" fill="#3BC48D"/>
+    <path d="M110 210 q70 40 140 0" fill="none" stroke="#3BC48D" stroke-width="10" stroke-linecap="round"/>
+    <rect x="150" y="-34" width="60" height="34" rx="8" fill="#3BC48D"/>
+  </g>
+  <g fill="#3BC48D">
+    <rect x="1440" y="380" width="10" height="40" rx="5"/><rect x="1462" y="360" width="10" height="80" rx="5"/>
+    <rect x="1484" y="340" width="10" height="120" rx="5"/><rect x="1506" y="370" width="10" height="60" rx="5"/>
+  </g>
+  <text x="120" y="380" font-family="Inter, Arial, sans-serif" font-weight="800" font-size="150" fill="#fff" letter-spacing="6">BUCKL</text>
+  <text x="124" y="460" font-family="Inter, Arial, sans-serif" font-size="46" fill="#fff">Eyes on you. Eyes on your car.</text>
+  <text x="124" y="540" font-family="Inter, Arial, sans-serif" font-size="30" fill="#cbd5e1">A talking dashboard co-pilot</text>
+  <text x="124" y="582" font-family="Inter, Arial, sans-serif" font-size="30" fill="#cbd5e1">on ESP-Mosaico with Agora voice AI</text>
+  <text x="124" y="780" font-family="Inter, Arial, sans-serif" font-size="26" fill="#3BC48D">Physical AI Hackathon Malaysia 2026 · Social Impact</text>
+</svg>

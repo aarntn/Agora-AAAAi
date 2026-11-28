@@ -17,6 +17,7 @@ dashboard warning light. An **Agora Conversational AI** voice agent talks the dr
 | [`docs/BUCKL_MOSAICO_PLAN.md`](docs/BUCKL_MOSAICO_PLAN.md) | Build plan, timeline, demo script, scoring map |
 | [`docs/BUCKL_MOSAICO_ARCHITECTURE.md`](docs/BUCKL_MOSAICO_ARCHITECTURE.md) | Architecture, Agora integration, AWS, data and privacy |
 | [`device/README.md`](device/README.md) | Run book: board → laptop → Agora voice → Car Check |
+| [`docs/SUBMISSION.md`](docs/SUBMISSION.md) | Submission form text, presentation outline |
 
 ## Board (ESP-Mosaico + Mosaico Claw, IDEA code 100000)
 
