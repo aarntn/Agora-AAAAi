@@ -14,44 +14,39 @@
 
 1. **The safety path never waits for the cloud.** Microsleep detection and the alarm run locally. Agora and AWS add conversation and explanation, but the alarm fires even when the network is slow or down.
 2. **Face video never leaves the car.** Eye-closure analysis runs locally (MediaPipe). Only events (`microsleep`, `harsh_brake`, `mode=car_check`) and the single Car Check photo are sent to the cloud.
-3. **The LLM classifies and talks. It never decides urgency.** For Car Check, Bedrock returns exactly one label from a fixed list. Urgency and advice come from our own table in code, not from generated text.
+3. **The LLM classifies and talks. It never decides urgency.** For Car Check and the Car Walkaround, the classifier (offline matcher, sound rules, or an optional vision model) returns exactly one label from a fixed list. Urgency and advice come from our own table in code, not from generated text.
 4. **One device, two modes, switched physically.** Mounted and facing the driver = Driver Watch. Camera flipped or AI Button pressed = Car Check. The IMU confirms the switch.
 
 ---
 
-## 2. Today's build
+## 2. Today's build (as running, 28 Nov 14:15)
 
 ```mermaid
 flowchart LR
   subgraph CAR["In the car: local, works without cloud"]
-    DEV["ESP-Mosaico<br/>Mosaico Claw + Lua<br/>camera, BMI270 IMU, AI Button"]
-    subgraph LAP["Laptop: FastAPI backend"]
-      POLL["Board poller<br/>frames + IMU"]
-      EYE["MediaPipe Face Landmarker<br/>EyeEngine: alert / tired / microsleep"]
-      MOT["Motion logic<br/>mode switch, harsh brake"]
-      ALARM["Local alarm<br/>no cloud needed"]
-      API["Events + agent tools API"]
+    subgraph DEV["ESP-Mosaico: Mosaico Claw + Lua"]
+      PROBE["buckl_probe.lua<br/>camera, BMI270 IMU, mic spectrum,<br/>vibration motor"]
+      SCR["buckl_screen.lua<br/>480x480 screen, tap, alarm flash,<br/>NO LINK"]
     end
-    WEB["BUCKL web app<br/>mic + speaker, status banner"]
+    subgraph LAP["Laptop: FastAPI backend"]
+      CAM["Webcam -> MediaPipe Face Landmarker<br/>EyeEngine: alert / tired / microsleep"]
+      SVC["Journey, alarm, countdown,<br/>trip context"]
+      CC["Car Check (offline matcher)<br/>Car Walkaround (tyres, dashboard,<br/>engine sound + vibration rules)"]
+      API["Agent tools API (14 tools)"]
+      WEB["Dashboard page<br/>Agora Web SDK: laptop mic + speaker"]
+    end
   end
   subgraph AGORA["Agora Cloud"]
-    AG["Conversational AI agent<br/>ASR, LLM, TTS"]
+    AG["Conversational AI agent<br/>ARES or Deepgram ASR, gpt-4o-mini, MiniMax TTS"]
     RTC["Agora RTC channel"]
   end
-  subgraph AWS["AWS: Amazon Bedrock, ap-southeast-1"]
-    BRL["Claude Haiku 4.5<br/>agent reasoning + tool calls"]
-    BRV["Claude vision model<br/>Car Check: 1 of 7 labels"]
-  end
-  DEV -->|"HTTP over Wi-Fi: /shot, /imu"| POLL
-  POLL --> EYE
-  POLL --> MOT
-  EYE --> ALARM
-  EYE --> API
-  MOT --> API
-  API -->|"Converse API + JPEG"| BRV
-  API -->|"POST /speak, priority INTERRUPT"| AG
-  AG -->|"LLM requests, style: bedrock"| BRL
+  PROBE -->|"/imu, /button, /listen, /shot"| SVC
+  SVC -->|"POST /screen (queue to screen job)"| SCR
+  CAM --> SVC
+  SVC --> CC
+  SVC -->|"session.say, priority INTERRUPT"| AG
   AG -->|"custom tool calls over HTTPS tunnel"| API
+  API --> SVC
   AG <--> RTC
   RTC <--> WEB
 ```
@@ -60,15 +55,16 @@ flowchart LR
 
 | Component | Runs on | What it does | Status |
 |---|---|---|---|
-| ESP-Mosaico + Mosaico Claw (`buckl_probe.lua`) | Board | Serves camera JPEG (`/api/lua/buckl/shot`) and IMU samples (`/api/lua/buckl/imu`) over Wi-Fi | Code ready |
-| Board poller | Laptop | Pulls frames and IMU at a fixed rate; measures frames/s and latency | Code ready |
-| EyeEngine | Laptop | MediaPipe blendshapes → alert / tired / microsleep / face lost, calibrated per driver | Code ready (Python port of the Dormathon engine, same thresholds) |
-| Motion logic | Laptop | Mode switch (mounted vs lifted/flipped) and harsh-brake spike detection | Code ready |
-| Local alarm | Laptop speaker (+ board vibration if exposed) | Fires immediately on microsleep, independent of Agora/AWS | Code ready |
-| Car Check | Laptop → **Amazon Bedrock** | Sends one frame to a Claude vision model and gets back exactly one of `oil, battery, temperature, check_engine, brake, tyre_pressure, unreadable`; our table maps the label to urgency + advice | Code ready |
-| Agora agent | Agora Cloud, started by our backend with the **Agora Agents SDK**; laptop joins the RTC channel via the dashboard (workshop setup) | Speaks first on events (`session.say` → `/speak`), runs the conversation, calls our tools. LLM: Agora-managed gpt-4o-mini by default, Amazon Bedrock optional | Code ready |
-| Tools API via HTTPS tunnel | Laptop (cloudflared) | `getDriverState`, `cancelAlert`, `startCarCheck`, `getCarCheck`, `submitPredriveAnswers` (Agora tool names allow letters and digits only) | Code ready |
-| Tools on API Gateway + Lambda + DynamoDB | AWS | Replaces the tunnel with a stable HTTPS endpoint | Stretch |
+| `buckl_probe.lua` | Board (Claw, auto-started by a router rule on boot) | `/shot` (JPEG saved and served as a static file: Claw's Lua replies cut binary at the first 0x00), `/imu`, `/button` (screen taps), `/screen`, `/listen` (32-band mic spectrum + IMU, 4 s), `/buzz` | On the board |
+| `buckl_screen.lua` | Board (second Lua job, owns the display) | Draws BUCKL's state; alarm flash on a 500 ms timer; NO LINK after 6 s without updates; taps sampled every ~50 ms | On the board |
+| Vibration | Board, Claw `system_control` capability | 600 ms per alarm push (pulses once a second); one short buzz on NO LINK; Claw's timer switches it off | On the board (felt) |
+| EyeEngine | Laptop webcam (~28 fps) | MediaPipe blendshapes → alert / tired / microsleep / face lost | Unit-tested; board camera too slow (0.8 fps over hotspot) |
+| Journey + alarm | Laptop | Pre-drive → ready → driving → summary; local alarm and 10 s countdown independent of Agora | Unit-tested |
+| Car Check | Laptop, offline OpenCV matcher (vision model optional) | One of 6 warning symbols or "try again"; our ADVICE table sets urgency | Unit-tested |
+| Car Walkaround | Laptop + board | 4 tyre photos (judged by Claude only with `ANTHROPIC_API_KEY`), dashboard via Car Check, engine sound + vibration → fixed labels (normal, squeal, knocking, rough running, too quiet) → fixed advice → worst-urgency verdict | On the board via the tunnel; **sound rules experimental, uncalibrated** |
+| Agora agent | Agora Cloud via the **Agora Agents SDK** | Speaks first on events, runs the conversation, calls 14 tools; prompt holds drowsy-driving and Malaysia guidance; `BUCKL_LANGUAGES=en-US,ms-MY` uses Agora ARES ASR | Starts on Agora (RUNNING, both language modes) |
+| Tools API via HTTPS tunnel | Laptop (cloudflared) | `getDriverState`, `getTripContext`, `cancelAlert`, `startCarCheck`, `reportWarningLight`, `getCarCheck`, `submitPredriveAnswers`, `startTrip`, `endTrip`, `startWalkaround`, `checkTyre`, `checkDashboard`, `listenEngine`, `getWalkaround` | Live through the tunnel |
+| Network | Phone hotspot | Venue Wi-Fi isolates clients (board and laptop could not reach each other) | Working |
 
 **Why voice runs on the laptop and not on the board:** per the workshop setup, the laptop acts as the voice device. Running Agora voice on the board needs a firmware (`mybot-esp32s31`) that replaces Mosaico firmware and stops the camera and IMU scripts. We have one board, so this is future work.
 
@@ -82,21 +78,22 @@ sequenceDiagram
   participant L as Laptop backend
   participant D as Driver
   participant A as Agora agent
-  participant M as Bedrock Claude
-  B->>L: camera frames + IMU over Wi-Fi
+  participant M as Agent LLM (gpt-4o-mini)
+  L->>L: webcam frames; board IMU over the hotspot
   L->>L: EyeEngine detects eyes closed over the threshold, state MICROSLEEP
   L->>D: Local alarm (no cloud)
+  L->>B: POST /screen alarm=true: red flash + buzz
   L->>A: POST /speak "You closed your eyes for 2 seconds. Are you OK?"
   A->>D: Speaks over RTC
   D->>A: "I'm fine"
-  A->>M: LLM turn (converse-stream)
+  A->>M: LLM turn
   M-->>A: Call tool cancelAlert
   A->>L: cancelAlert (HTTPS)
   L-->>A: cancelled = true
   A->>D: "OK. If you feel sleepy, stop at the next R&R."
 ```
 
-Car Check follows the same pattern: AI Button or camera flip → backend sends the frame to Bedrock → label → our advice table → agent explains it in plain words ("Possible overheating. Pull over when safe and let the engine cool.").
+Car Check follows the same pattern: a tap or "what does this light mean?" → backend classifies the frame (offline matcher) → label → our advice table → agent explains it in plain words ("Possible overheating. Pull over when safe and let the engine cool.").
 
 ---
 
@@ -200,6 +197,18 @@ What changes from today:
 
 | Part | Status |
 |---|---|
+| Board screen, tap, vibration, NO LINK, IMU, mic spectrum, camera | Real (on the board) |
+| Eye-closure detection, local alarm | Real, on the laptop webcam |
+| "Vehicle moving" | Simulated: starting the trip counts as moving |
+| Harsh braking | Real IMU data, board moved by hand |
+| Car Check | Offline matcher on our printed test sheet |
+| Engine sound check | Real board data; **rule thresholds not calibrated on a running car** (experimental) |
+| Tyre check | Photos real; judged only with a vision-model key, otherwise "photo taken" |
+| Pre-drive readiness score | Model trained on 30,000 simulated drivers |
+| Alarm → 10-second countdown → emergency text | Countdown real; the text is simulated (printed); "I'm OK" by voice or a tap cancels it |
+| Bahasa Melayu | Agent starts with Malay config; recognition quality to be verified by speaking |
+
+---|---|
 | Camera frames, eye-closure detection, local alarm | Real |
 | IMU mode switch and harsh-brake spike | Real board data (jerked by hand; no real vehicle) |
 | "Vehicle moving" | Simulated toggle (office setting) |
