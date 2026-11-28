@@ -204,7 +204,7 @@ def build_router(service) -> APIRouter:
                 hour=datetime.now(timezone(timedelta(hours=8))).hour)
         except (KeyError, ValueError) as error:
             raise HTTPException(422, f'Bad answers: {error}') from error
-        return service.set_predrive(predrive_score(data))
+        return service.set_predrive(predrive_score(data), answers={k: getattr(data, k) for k in ('slept', 'awake', 'alert_self', 'trip_length')})
 
     @local.post('/car-check')
     def car_check():
@@ -298,9 +298,14 @@ def build_router(service) -> APIRouter:
         except (KeyError, ValueError) as error:
             raise HTTPException(422, f'Bad answers: {error}') from error
         result = predrive_score(data)
-        service.set_predrive(result)
+        service.set_predrive(result, answers={k: getattr(data, k) for k in ('slept', 'awake', 'alert_self', 'trip_length')})
         return {k: result[k] for k in ('level', 'label', 'reasons', 'plan', 'disclaimer')} | {
             'note': 'Voice check: no tap test or face reading.'}
+
+    @router.get('/tools/getTripContext')
+    def get_trip_context(x_buckl_token: str | None = Header(default=None)):
+        check(x_buckl_token)
+        return service.trip_context()
 
     @router.post('/tools/startTrip')
     def start_trip_tool(x_buckl_token: str | None = Header(default=None)):

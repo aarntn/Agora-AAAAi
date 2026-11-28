@@ -159,7 +159,7 @@ def test_voice_agent_join_config_has_tools_and_prompt(monkeypatch):
     agent = voice.build_agent(tool_list)
     assert agent.advanced_features.enable_tools is True
     names = [t['function']['name'] for t in llm['tools']]
-    assert names == ['getDriverState', 'cancelAlert', 'startCarCheck', 'reportWarningLight', 'getCarCheck', 'startTrip', 'endTrip', 'submitPredriveAnswers']
+    assert names == ['getDriverState', 'cancelAlert', 'startCarCheck', 'reportWarningLight', 'getCarCheck', 'getTripContext', 'startTrip', 'endTrip', 'submitPredriveAnswers']
     assert llm['system_messages'][0]['content'] == SYSTEM_PROMPT
     assert not voice.speak('hello')   # not started: returns False, never raises
 
@@ -394,3 +394,31 @@ def test_anomalous_button_count_never_acknowledges_an_alert():
     assert service.countdown_until is not None and 'during an alert' in service.errors['button_counter']
     service.on_button(8)                       # clean +1 press: "I'm OK"
     assert service.countdown_until is None
+
+
+def test_trip_context_tool_gives_the_agent_this_drivers_situation(monkeypatch):
+    """getTripContext: pre-drive answers, minutes driven, alerts this trip and break_due, behind the tool token."""
+    import time
+    monkeypatch.setenv('BUCKL_TOOL_TOKEN', 'tool')
+    monkeypatch.setenv('BUCKL_NO_AUTOSTART', '1')
+    from buckl.server import create_app as create_buckl_app
+    service, face = make_service()
+    client = TestClient(create_buckl_app(service))
+    tool = {'X-BUCKL-Token': 'tool'}
+    context = lambda: client.get('/buckl/tools/getTripContext', headers=tool).json()
+
+    assert client.get('/buckl/tools/getTripContext').status_code == 401
+    c = context()
+    assert c['phase'] == 'predrive' and c['trip_minutes'] is None and c['break_due'] is False
+    assert c['predrive_level'] == 'not done' and ':' in c['local_time']
+
+    client.post('/buckl/tools/submitPredriveAnswers', headers=tool,
+                json={'slept': '5', 'awake': '14', 'alert_self': 'bit_tired', 'trip_length': '1_2h'})
+    c = context()
+    assert c['predrive_answers'] == {'slept': 5.0, 'awake': 14.0, 'alert_self': 'bit_tired', 'trip_length': '1_2h'}
+
+    client.post('/buckl/tools/startTrip', headers=tool)
+    service.trip_started = time.time() - 125 * 60          # 2 h 5 min on the road
+    c = context()
+    assert c['phase'] == 'driving' and c['trip_minutes'] == 125 and c['break_due'] is True
+    assert c['alerts_this_trip'] == {'tired': 0, 'microsleep': 0, 'harsh_brake': 0}

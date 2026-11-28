@@ -6,7 +6,7 @@ Safety order on a microsleep: 1) local alarm state (the dashboard page beeps), 2
 import os
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from .agora import VoiceAgent
 from .carcheck import finding_for, make_classifier
@@ -102,9 +102,11 @@ class BucklService:
         return {'cancelled': active}
 
     # ---- trip flow ----------------------------------------------------------------------------
-    def set_predrive(self, result: dict):
+    def set_predrive(self, result: dict, answers: dict | None = None):
         """Pre-drive answers scored (by voice tool or the debug form) -> show the verdict, wait to start."""
         self.predrive = {k: result[k] for k in ('level', 'label', 'plan', 'reasons') if k in result}
+        if answers:
+            self.predrive['answers'] = answers
         if self.phase in ('predrive', 'ready', 'summary'):
             self.phase = 'ready'
         self._event('predrive', level=result.get('level'))
@@ -239,6 +241,34 @@ class BucklService:
         return result
 
     # ---- state ------------------------------------------------------------------------------
+    def trip_context(self):
+        """What the voice agent needs to talk about THIS driver and trip (getTripContext tool).
+        Facts only; the agent's prompt decides what to say. Times are Malaysia time (UTC+8)."""
+        now = datetime.now(timezone(timedelta(hours=8)))
+        driving = self.phase == 'driving' and self.trip_started
+        minutes = round((time.time() - self.trip_started) / 60) if driving else None
+        alerts = [e for e in self.events if e['kind'] in ('tired', 'microsleep')]
+        last_alert_min = None
+        if driving and alerts:
+            last_alert_min = max(0, round((now - datetime.fromisoformat(alerts[-1]['at'])).total_seconds() / 60))
+        counts = {k: self.trip_counts.get(k, 0) for k in ('tired', 'microsleep', 'harsh_brake')} if driving else {}
+        hour = now.hour
+        predrive = self.predrive or {}
+        return {
+            'phase': self.phase,
+            'local_time': now.strftime('%H:%M'),
+            'high_risk_hour': 2 <= hour < 6 or 13 <= hour < 16,
+            'trip_minutes': minutes,
+            'break_due': bool(driving and (minutes >= 120 or counts.get('tired', 0) + counts.get('microsleep', 0) >= 2)),
+            'alerts_this_trip': counts,
+            'minutes_since_last_alert': last_alert_min,
+            'predrive_level': predrive.get('level', 'not done'),
+            'predrive_answers': predrive.get('answers'),
+            'predrive_plan': predrive.get('plan'),
+            'driver_state': self.eyes.snapshot.state,
+            'alarm': bool(self.eyes.snapshot.alarm or self.countdown_until is not None),
+        }
+
     def state(self):
         s = self.eyes.snapshot
         remaining = None
