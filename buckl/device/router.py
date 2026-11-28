@@ -155,6 +155,14 @@ def local_only(request: Request):
     host = request.client.host if request.client else ''
     if host not in ('127.0.0.1', '::1', 'localhost', 'testclient'):
         raise HTTPException(403, 'Dashboard is local only')
+    # CSRF: another site open in the same browser must not press buttons here (cancel alerts, end trips).
+    if request.method != 'GET':
+        from urllib.parse import urlparse
+        site, origin = request.headers.get('sec-fetch-site'), request.headers.get('origin')
+        if site and site not in ('same-origin', 'none'):
+            raise HTTPException(403, 'Cross-site request refused')
+        if origin and urlparse(origin).hostname not in ('localhost', '127.0.0.1', '::1'):
+            raise HTTPException(403, 'Cross-site request refused')
 
 
 def build_router(service) -> APIRouter:

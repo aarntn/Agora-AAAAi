@@ -298,3 +298,15 @@ def test_demo_pages_preview_and_preflight(monkeypatch):
     names = {c['name']: c for c in report['checks']}
     assert names['Board polling the screen']['ok'] and not names['Tunnel reaches the tools']['ok']
     assert report['ready'] is False and names['Tunnel reaches the tools']['fix']
+
+
+def test_local_controls_refuse_cross_site_posts(monkeypatch):
+    monkeypatch.setenv('BUCKL_NO_AUTOSTART', '1')
+    from buckl.server import create_app as create_buckl_app
+    service, _ = make_service()
+    client = TestClient(create_buckl_app(service))
+    evil = {'Origin': 'https://evil.example', 'Sec-Fetch-Site': 'cross-site'}
+    assert client.post('/buckl/board/press', headers=evil).status_code == 403
+    assert client.post('/buckl/acknowledge', headers={'Origin': 'https://evil.example'}).status_code == 403
+    assert client.post('/buckl/board/press', headers={'Origin': 'http://localhost:8000',
+                                                     'Sec-Fetch-Site': 'same-origin'}).status_code == 200
