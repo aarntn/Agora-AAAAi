@@ -87,6 +87,10 @@ LLM: Agora-managed gpt-4o-mini.
 | `GET /listen?ms=4000` | mic spectrum (32 bands) + IMU for the walkaround; live bars on screen |
 | `GET /buzz?ms=500` | test the vibration motor |
 
+Calibrate the engine-sound rules on a real car (board near the bonnet, engine running):
+`.venv/bin/python device/listen_calibrate.py http://BOARD 5`. It prints each run's features against the
+thresholds in `buckl/device/walkaround.py` and saves them to `listen_runs.jsonl`.
+
 ### 2. Laptop
 ```bash
 python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt
@@ -123,6 +127,7 @@ Open `http://localhost:8000/buckl/preflight` (all green = ready), then `/buckl/`
 |---|---|
 | `device/buckl_probe.lua` | Board routes: camera, IMU, taps, screen, listen, buzz |
 | `device/buckl_screen.lua` | Board screen job: drawing, alarm flash, NO LINK, tap detection |
+| `device/listen_calibrate.py` | Engine-sound calibration on a real car |
 | `buckl/server.py` | Entry point |
 | `buckl/device/service.py` | Journey, alarm, Car Check, walkaround, trip context |
 | `buckl/device/walkaround.py` | Sound rules, tyre labels, advice tables, verdict |
