@@ -159,7 +159,7 @@ def test_voice_agent_join_config_has_tools_and_prompt(monkeypatch):
     agent = voice.build_agent(tool_list)
     assert agent.advanced_features.enable_tools is True
     names = [t['function']['name'] for t in llm['tools']]
-    assert names == ['getDriverState', 'cancelAlert', 'startCarCheck', 'getCarCheck', 'submitPredriveAnswers']
+    assert names == ['getDriverState', 'cancelAlert', 'startCarCheck', 'getCarCheck', 'startTrip', 'endTrip', 'submitPredriveAnswers']
     assert llm['system_messages'][0]['content'] == SYSTEM_PROMPT
     assert not voice.speak('hello')   # not started: returns False, never raises
 
@@ -194,50 +194,82 @@ def test_device_agent_link_without_credentials_never_raises(monkeypatch):
     assert link.speak('hi') is False and 'CUSTOMER' in link.last_error
 
 
-def test_esp_mosaico_screen_button_and_frame_push(monkeypatch):
-    """The board is the driver's UI: it reads /device/screen, posts its AI button and pushes JPEGs."""
+def test_driver_journey_on_the_board(monkeypatch):
+    """predrive -> ready -> driving (microsleep, I'm OK, Car Check) -> summary -> new trip, all from the board."""
     import threading
     import time
     from buckl.device.sensors import PushFrames
-    monkeypatch.setenv('BUCKL_TOOL_TOKEN', 'secret')
+    monkeypatch.setenv('BUCKL_TOOL_TOKEN', 'tool')
+    monkeypatch.setenv('BUCKL_DEVICE_TOKEN', 'board')
     monkeypatch.setenv('BUCKL_NO_AUTOSTART', '1')
     from buckl.server import create_app as create_buckl_app
     service, face = make_service()
     service.frames = PushFrames(timeout_s=2)
     client = TestClient(create_buckl_app(service))
-    headers = {'X-BUCKL-Token': 'secret'}
-    assert client.get('/buckl/device/screen').status_code == 401
+    board, tool = {'X-BUCKL-Device-Token': 'board'}, {'X-BUCKL-Token': 'tool'}
+    screen = lambda: client.get('/buckl/device/screen', headers=board).json()
+    press = lambda: client.post('/buckl/device/button', headers=board).json()
 
-    screen = client.get('/buckl/device/screen', headers=headers).json()
-    assert screen['state'] == 'alert' and screen['color'].startswith('#') and screen['countdown'] is None
+    # the Agora tool token must not open the board endpoints
+    assert client.get('/buckl/device/screen', headers={'X-BUCKL-Device-Token': 'tool'}).status_code == 401
+    assert screen()['state'] == 'predrive'
 
-    # microsleep while moving -> board shows WAKE UP with a countdown; AI button = "I'm OK"
-    service.moving = True
+    # pre-drive by voice -> verdict on the board
+    client.post('/buckl/tools/submitPredriveAnswers', headers=tool,
+                json={'slept': '4', 'awake': '17', 'alert_self': 'very_tired', 'trip_length': 'over_2h'})
+    s = screen()
+    assert s['state'] == 'ready' and s['level'] == 'high' and s['title'] == "DON'T DRIVE"
+
+    # AI button starts the trip; motion follows the trip
+    assert press()['action'] == 'start_trip' and service.moving
     for t in range(0, 2000, 66):
         service.on_frame(b'x', t)
     face.closed = True
     for t in range(2000, 4000, 66):
         service.on_frame(b'x', t)
-    screen = client.get('/buckl/device/screen', headers=headers).json()
-    assert screen['state'] == 'alarm' and screen['alarm'] and screen['countdown'] is not None
-    assert client.post('/buckl/device/button', headers=headers).json() == {'action': 'ok', 'cancelled': True}
+    s = screen()
+    assert s['state'] == 'alarm' and s['countdown'] is not None and s['hint'] == 'AI: I am OK'
+    assert press() == {'action': 'ok', 'cancelled': True}
 
-    # no alert -> AI button starts Car Check
     face.closed = False
-    service.eyes.acknowledge()
-    service.countdown_until = None
     for t in range(4000, 5000, 66):
         service.on_frame(b'x', t)
-    if service.eyes.snapshot.alarm:
-        service.cancel_alert()
-    assert client.post('/buckl/device/button', headers=headers).json()['action'] in ('car_check', 'ok')
+    assert press()['action'] == 'car_check'
 
-    # frame push reaches whoever is waiting in shot()
+    # agent ends the trip -> summary counts this trip's events
+    summary = client.post('/buckl/tools/endTrip', headers=tool).json()['summary']
+    assert summary['microsleep'] == 1 and summary['alerts'] >= 1 and summary['predrive'] == 'high'
+    assert screen()['state'] == 'summary' and not service.moving
+    assert press()['action'] == 'new_trip' and screen()['state'] == 'predrive'
+
+    # frame push: JPEG only, size-capped, delivered to whoever waits in shot()
     got = []
     waiter = threading.Thread(target=lambda: got.append(service.frames.shot()))
     waiter.start()
     time.sleep(.1)
-    assert client.post('/buckl/device/frame', headers=headers, content=b'not a jpeg').status_code == 415
-    assert client.post('/buckl/device/frame', headers=headers, content=b'\xff\xd8board').json() == {'ok': True}
+    assert client.post('/buckl/device/frame', headers=board, content=b'not a jpeg').status_code == 415
+    assert client.post('/buckl/device/frame', headers=board, content=b'\xff\xd8' + b'0' * (600 * 1024)).status_code == 413
+    assert client.post('/buckl/device/frame', headers=board, content=b'\xff\xd8board').json() == {'ok': True}
     waiter.join(2)
     assert got == [b'\xff\xd8board']
+
+
+def test_anthropic_car_check_classifier_parses_label_and_refusal():
+    from types import SimpleNamespace as NS
+    from buckl.device.carcheck import AnthropicClassifier
+
+    class FakeMessages:
+        def __init__(self, reply, stop='end_turn'):
+            self.reply, self.stop, self.kwargs = reply, stop, None
+
+        def create(self, **kwargs):
+            self.kwargs = kwargs
+            return NS(stop_reason=self.stop, content=[NS(type='thinking', thinking=''), NS(type='text', text=self.reply)])
+
+    messages = FakeMessages('{"label": "battery"}')
+    classifier = AnthropicClassifier(client=NS(messages=messages))
+    assert classifier.ready and classifier.classify(b'\xff\xd8x') == 'battery'
+    assert messages.kwargs['model'] == 'claude-opus-5-5'
+    assert messages.kwargs['messages'][0]['content'][0]['source']['media_type'] == 'image/jpeg'
+    refused = AnthropicClassifier(client=NS(messages=FakeMessages('', stop='refusal')))
+    assert refused.classify(b'\xff\xd8x') == 'unreadable'

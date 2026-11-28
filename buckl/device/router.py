@@ -23,6 +23,7 @@ from ..core.scoring import predrive_score
 from .agora import SYSTEM_PROMPT, tools
 
 PAGE = Path(__file__).with_name('dashboard.html')
+MAX_FRAME = 512 * 1024
 
 
 SCREEN = {  # state -> (title, colour) for the ESP-Mosaico screen
@@ -31,8 +32,27 @@ SCREEN = {  # state -> (title, colour) for the ESP-Mosaico screen
 }
 
 
+VERDICT = {'safe': ('READY TO DRIVE', '#22C58B'), 'caution': ('BREAK FIRST', '#F5A524'),
+           'high': ("DON'T DRIVE", '#FF4D5E')}
+
+
 def screen_for(s, car=None):
     """Everything the board's screen needs, flat and short (fits small LCD fonts)."""
+    phase = s.get('phase', 'driving')
+    base = {'phase': phase, 'alarm': False, 'countdown': None, 'perclos': s['perclos'], 'fps': s['fps']}
+    if s['mode'] != 'car_check' and phase == 'predrive':
+        return base | {'state': 'predrive', 'title': 'PRE-DRIVE CHECK', 'color': '#0A9DFF',
+                       'line': "Answer BUCKL's 4 questions", 'hint': 'AI: skip & start'}
+    if s['mode'] != 'car_check' and phase == 'ready':
+        level = (s.get('predrive') or {}).get('level', 'safe')
+        title, colour = VERDICT.get(level, VERDICT['safe'])
+        return base | {'state': 'ready', 'title': title, 'color': colour, 'level': level,
+                       'line': ((s.get('predrive') or {}).get('plan') or '')[:60], 'hint': 'AI: start trip'}
+    if s['mode'] != 'car_check' and phase == 'summary':
+        m = s.get('summary') or {}
+        return base | {'state': 'summary', 'title': 'TRIP DONE', 'color': '#6C5CFF',
+                       'line': f"{m.get('minutes', 0)} min · {m.get('alerts', 0)} alerts", 'hint': 'AI: new trip',
+                       'verdict': m.get('verdict', '')}
     key = 'car_check' if s['mode'] == 'car_check' else 'alarm' if s['alarm'] else s['driver_state']
     title, colour = SCREEN.get(key, (key.upper(), '#64748B'))
     countdown = None if s['countdown_seconds'] is None else int(-(-s['countdown_seconds'] // 1))
@@ -48,8 +68,8 @@ def screen_for(s, car=None):
         line = 'Face the camera'
     else:
         line = 'Driving' if s['moving'] else 'Parked'
-    out = {'state': key, 'title': title, 'line': line, 'color': colour, 'alarm': bool(s['alarm']),
-           'countdown': countdown, 'perclos': s['perclos'], 'fps': s['fps']}
+    out = base | {'state': key, 'title': title, 'line': line, 'color': colour, 'alarm': bool(s['alarm']),
+                  'countdown': countdown, 'hint': 'AI: I am OK' if countdown is not None or s['alarm'] else 'AI: Car Check'}
     if car and car.get('label') and car.get('at'):
         out['car'] = {'title': car.get('title') or 'Unreadable', 'urgency': car.get('urgency_label', ''),
                       'advice': (car.get('advice') or '')[:120], 'at': car['at']}
@@ -105,6 +125,27 @@ def build_router(service) -> APIRouter:
     @local.post('/acknowledge')
     def acknowledge():
         return service.cancel_alert()
+
+    @local.post('/trip/{action}')
+    def trip(action: str):
+        actions = {'start': service.start_trip, 'end': service.end_trip, 'new': service.new_trip}
+        if action not in actions:
+            raise HTTPException(404, 'Unknown trip action')
+        return actions[action]()
+
+    @local.post('/predrive')
+    async def predrive_form(request: Request):
+        """Debug-view fallback for the voice pre-drive check (same scoring as the agent tool)."""
+        body = await request.json()
+        try:
+            data = PreDrive(
+                slept=float(body['slept']), awake=float(body['awake']),
+                alert_self=str(body['alert_self']), trip_length=str(body['trip_length']),
+                taps_ms=[270.0], misses=0, face_perclos=0, face_mean_blink_ms=0, face_yawns=0,
+                hour=datetime.now(timezone(timedelta(hours=8))).hour)
+        except (KeyError, ValueError) as error:
+            raise HTTPException(422, f'Bad answers: {error}') from error
+        return service.set_predrive(predrive_score(data))
 
     @local.post('/car-check')
     def car_check():
@@ -190,20 +231,47 @@ def build_router(service) -> APIRouter:
         except (KeyError, ValueError) as error:
             raise HTTPException(422, f'Bad answers: {error}') from error
         result = predrive_score(data)
+        service.set_predrive(result)
         return {k: result[k] for k in ('level', 'label', 'reasons', 'plan', 'disclaimer')} | {
             'note': 'Voice check: no tap test or face reading.'}
 
-    # ---- ESP-Mosaico: the driver's screen, button and camera (X-BUCKL-Token) ----------------
-    @router.get('/device/screen')
-    def device_screen(x_buckl_token: str | None = Header(default=None)):
+    @router.post('/tools/startTrip')
+    def start_trip_tool(x_buckl_token: str | None = Header(default=None)):
         check(x_buckl_token)
+        return service.start_trip()
+
+    @router.post('/tools/endTrip')
+    def end_trip_tool(x_buckl_token: str | None = Header(default=None)):
+        check(x_buckl_token)
+        return service.end_trip()
+
+    # ---- ESP-Mosaico: the driver's screen, button and camera (X-BUCKL-Device-Token) ---------
+    # Its own token: the tool token is handed to Agora's cloud, this one stays with the team.
+    device_token = os.environ.get('BUCKL_DEVICE_TOKEN') or secrets.token_urlsafe(18)
+    if not os.environ.get('BUCKL_DEVICE_TOKEN'):
+        print(f'[BUCKL] BUCKL_DEVICE_TOKEN not set; generated one for this run: {device_token}')
+
+    def check_device(value):
+        if not value or not secrets.compare_digest(value, device_token):
+            raise HTTPException(401, 'Bad device token')
+
+    @router.get('/device/screen')
+    def device_screen(x_buckl_device_token: str | None = Header(default=None)):
+        check_device(x_buckl_device_token)
         return screen_for(service.state(), service.car_check)
 
     @router.post('/device/button')
-    def device_button(x_buckl_token: str | None = Header(default=None)):
-        """AI button short press: "I'm OK" while an alert is running, otherwise Car Check."""
-        check(x_buckl_token)
+    def device_button(x_buckl_device_token: str | None = Header(default=None)):
+        """AI button short press. predrive/ready: start trip. summary: new trip.
+        driving: "I'm OK" while an alert runs, otherwise Car Check."""
+        check_device(x_buckl_device_token)
         s = service.state()
+        if s['phase'] in ('predrive', 'ready'):
+            service.say("Let's go. I'll keep an eye on you.")
+            return {'action': 'start_trip'} | service.start_trip()
+        if s['phase'] == 'summary':
+            service.say("New trip. Before we drive: how many hours did you sleep last night?")
+            return {'action': 'new_trip'} | service.new_trip()
         if s['alarm'] or s['countdown_seconds'] is not None or s['emergency_sms']:
             return {'action': 'ok'} | service.cancel_alert()
         service._event('ai_button')
@@ -211,12 +279,18 @@ def build_router(service) -> APIRouter:
         return {'action': 'car_check'}
 
     @router.post('/device/frame')
-    async def device_frame(request: Request, x_buckl_token: str | None = Header(default=None)):
-        check(x_buckl_token)
+    async def device_frame(request: Request, x_buckl_device_token: str | None = Header(default=None)):
+        check_device(x_buckl_device_token)
         push = getattr(service.frames, 'push', None)
         if push is None:
             raise HTTPException(409, 'Set BUCKL_FRAME_SOURCE=push on the laptop to use board frames')
-        jpeg = await request.body()
+        if int(request.headers.get('content-length') or 0) > MAX_FRAME:
+            raise HTTPException(413, 'Frame too large (max 512 KB)')
+        jpeg = b''
+        async for chunk in request.stream():
+            jpeg += chunk
+            if len(jpeg) > MAX_FRAME:
+                raise HTTPException(413, 'Frame too large (max 512 KB)')
         if not jpeg.startswith(b'\xff\xd8'):
             raise HTTPException(415, 'Body must be one JPEG image')
         push(jpeg)

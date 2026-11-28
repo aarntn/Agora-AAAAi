@@ -199,7 +199,10 @@ SYSTEM_PROMPT = (
     "comes from the getCarCheck tool. If the driver says they are fine after an alert, call cancelAlert. "
     "Before a drive, ask four questions one at a time: hours slept, hours awake, how alert they feel "
     "(very alert, ok, a bit tired, very tired), and trip length (under 30 minutes, 30 to 60 minutes, 1 to 2 hours, "
-    "over 2 hours), then call submitPredriveAnswers and read the result and plan aloud.")
+    "over 2 hours), then call submitPredriveAnswers and read the result and plan aloud. If the result says not to "
+    "drive, say so plainly and suggest a ride or rest; the driver still decides. When the driver says they are "
+    "ready to go, call startTrip. When they say they have arrived or parked, call endTrip and read the summary. "
+    "If they ask about a warning light, call startCarCheck, then read the advice it returns.")
 
 
 def tools(base_url: str, token: str) -> list[dict]:
@@ -225,6 +228,10 @@ def tools(base_url: str, token: str) -> list[dict]:
         tool('startCarCheck', 'Take a photo of the dashboard warning light with the device camera and read it.',
              method='POST', body={}),
         tool('getCarCheck', 'Latest Car Check result: the possible problem, urgency and the advice to read out.'),
+        tool('startTrip', 'Start the trip once the driver is ready to drive (e.g. "let\'s go"). '
+             'BUCKL then watches for tiredness and microsleeps.', method='POST', body={}),
+        tool('endTrip', 'End the trip when the driver has arrived or parked. Returns the trip summary to read out.',
+             method='POST', body={}),
         tool('submitPredriveAnswers', 'Score readiness to drive from the four pre-drive answers.', method='POST',
              properties={
                  'slept': {'type': 'number', 'description': 'Hours slept last night'},

@@ -103,6 +103,19 @@
   #ok{background:var(--ok);border-color:var(--ok);color:#04120C;font-weight:800;padding:11px 22px}
   #ok.urgent{background:var(--bad);border-color:var(--bad);color:#fff;animation:pulse 1s infinite}
 
+  /* Trip */
+  .steps{display:flex;gap:6px;list-style:none;margin:0 0 12px;padding:0;font-size:12px;font-weight:600}
+  .steps li{flex:1;text-align:center;padding:6px 4px;border-radius:8px;background:var(--panel-2);color:var(--muted)}
+  .steps li.done{color:var(--ok)}
+  .steps li.now{background:var(--blue);color:#fff}
+  .verdict{font-size:20px;font-weight:800;margin-bottom:4px}
+  .verdict.safe{color:var(--ok)}.verdict.caution{color:var(--warn)}.verdict.high{color:var(--bad)}
+  #tripBody ul{margin:6px 0 0;padding-left:18px;color:var(--muted);font-size:13px}
+  details{margin-top:12px;font-size:13px}summary{cursor:pointer;color:var(--muted)}
+  .pd{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .pd label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+  .pd input,.pd select{font:inherit;color:var(--text);background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:8px}
+  .pd button{grid-column:1/-1}
   #toast{position:fixed;top:16px;left:50%;transform:translate(-50%,-140%);transition:transform .25s;background:var(--panel-2);
     border:1px solid var(--line);padding:12px 16px;border-radius:12px;font-size:14px;max-width:calc(100% - 32px);z-index:9}
   #toast.show{transform:translate(-50%,0)}
@@ -133,6 +146,20 @@
 
     <div class="stack">
       <div class="card">
+        <h3>Trip</h3>
+        <ol class="steps" id="steps"><li data-p="predrive">Pre-drive</li><li data-p="ready">Ready</li><li data-p="driving">Driving</li><li data-p="summary">Summary</li></ol>
+        <div id="tripBody" class="empty">BUCKL asks 4 questions by voice before the drive.</div>
+        <details id="pdForm"><summary>Answer pre-drive here (if voice is down)</summary>
+          <form id="pd" class="pd">
+            <label>Hours slept<input name="slept" type="number" min="0" max="24" step="0.5" value="7" required></label>
+            <label>Hours awake<input name="awake" type="number" min="0" max="48" step="0.5" value="8" required></label>
+            <label>Feeling<select name="alert_self"><option value="very_alert">Very alert</option><option value="ok" selected>OK</option><option value="bit_tired">A bit tired</option><option value="very_tired">Very tired</option></select></label>
+            <label>Trip<select name="trip_length"><option value="under_30">Under 30 min</option><option value="30_60" selected>30–60 min</option><option value="1_2h">1–2 h</option><option value="over_2h">Over 2 h</option></select></label>
+            <button class="btn primary" type="submit">Score readiness</button>
+          </form>
+        </details>
+      </div>
+      <div class="card">
         <h3>Voice co-pilot</h3>
         <div class="agent"><div class="orb" id="orb"></div>
           <div><div class="name">BUCKL agent</div><div id="voiceState">Not connected</div></div></div>
@@ -155,12 +182,12 @@
       <div class="card"><h3>Events</h3><ul id="events"><li class="empty">No events yet.</li></ul></div>
     </div>
   </div>
-  <p class="note">"Vehicle moving" is a simulated toggle for the demo. Emergency texts are simulated.</p>
+  <p class="note">Debug view. The driver uses the ESP-Mosaico. Motion is simulated (trip started = moving). Emergency texts are simulated.</p>
 </div>
 
 <nav class="dock">
   <button class="btn" id="ok">I'm OK</button>
-  <button class="btn toggle" id="moving">Vehicle moving: off</button>
+  <button class="btn toggle" id="tripBtn">Start trip</button>
   <button class="btn" id="check">Car Check</button>
   <button class="btn" id="sound">Enable alarm sound</button>
   <button class="btn" id="recal">Re-zero mount</button>
@@ -200,7 +227,26 @@ $('device').onclick=async()=>{$('device').textContent='Linking…';
   try{const r=await post('voice/device');toast(r.agent_id?('Board agent '+r.agent_id+(r.spoke?': said "BUCKL is connected."':' found but did not speak: '+r.error)):r.error);}
   finally{$('device').textContent='Link board voice';}};
 $('ok').onclick=()=>post('acknowledge');
-$('moving').onclick=async()=>{moving=!moving;await post('moving',{moving});$('moving').textContent='Vehicle moving: '+(moving?'on':'off');$('moving').classList.toggle('on',moving);};
+let phase='predrive';
+$('tripBtn').onclick=async()=>{const a=phase==='driving'?'end':phase==='summary'?'new':'start';await post('trip/'+a);tick();};
+$('pd').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));
+  const r=await fetch('/buckl/predrive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(f)});
+  if(!r.ok){toast('Could not score: '+((await r.json()).detail||r.status));return;}$('pdForm').open=false;tick();};
+const ORDER=['predrive','ready','driving','summary'];
+function renderTrip(s){
+  phase=s.phase||'predrive';
+  [...$('steps').children].forEach(li=>{const i=ORDER.indexOf(li.dataset.p),n=ORDER.indexOf(phase);li.className=i===n?'now':i<n?'done':'';});
+  $('tripBtn').textContent=phase==='driving'?'End trip':phase==='summary'?'New trip':'Start trip';
+  $('tripBtn').classList.toggle('on',phase==='driving');
+  $('pdForm').style.display=phase==='predrive'||phase==='ready'?'':'none';
+  const p=s.predrive,m=s.summary;
+  $('tripBody').className='';
+  $('tripBody').innerHTML=
+    phase==='predrive'?'<span class="empty">BUCKL asks 4 questions by voice before the drive. AI button skips.</span>':
+    phase==='ready'?`<div class="verdict ${esc(p.level)}">${esc(p.label)}</div><div>${esc(p.plan)}</div>${(p.reasons||[]).length?'<ul>'+p.reasons.map(r=>`<li>${esc(r)}</li>`).join('')+'</ul>':''}`:
+    phase==='driving'?`<div class="verdict safe" style="color:var(--blue)">Driving · ${esc(s.trip_minutes??0)} min</div><div class="empty">Pre-drive: ${esc(p?p.label:'skipped')}</div>`:
+    m?`<div class="verdict ${m.alerts?(m.microsleep?'high':'caution'):'safe'}">${esc(m.verdict)}</div><ul><li>${esc(m.minutes)} min</li><li>${esc(m.tired)} tired · ${esc(m.microsleep)} microsleeps</li><li>${esc(m.car_check)} Car Checks · ${esc(m.harsh_brake)} harsh brakes</li></ul>`:'';
+}
 $('check').onclick=()=>{post('car-check');toast('Car Check: hold the warning light steady');};
 $('recal').onclick=()=>post('recalibrate-motion');
 
@@ -216,8 +262,9 @@ async function tick(){
     const label=s.mode==='car_check'?'Car Check':s.alarm?'Microsleep: wake up':
       {alert:'Alert',tired:'Getting tired',microsleep:'Eyes closed',lost:"Can't see your eyes"}[s.driver_state]||s.driver_state;
     $('label').textContent=label;
-    $('bannerSub').textContent=s.countdown_seconds!=null?`Alerting contact in ${Math.ceil(s.countdown_seconds)} s`:s.emergency_sms?'Contact alerted (simulated)':(s.moving?'Driving':'Parked');
+    $('bannerSub').textContent=s.countdown_seconds!=null?`Alerting contact in ${Math.ceil(s.countdown_seconds)} s`:s.emergency_sms?'Contact alerted (simulated)':({predrive:'Pre-drive check',ready:'Ready to start',driving:'Driving',summary:'Trip ended'}[s.phase]||'');
     $('banner').className=s.mode==='car_check'?'car_check':s.alarm?'alarm':s.driver_state;
+    renderTrip(s);
     const urgent=s.alarm||s.countdown_seconds!=null;
     alarm(urgent);$('ok').classList.toggle('urgent',urgent);
 

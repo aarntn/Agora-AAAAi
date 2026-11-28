@@ -55,6 +55,43 @@ def finding_for(label: str) -> dict:
             'disclaimer': 'A possible cause, not a diagnosis. Get the car checked by a mechanic.'}
 
 
+class AnthropicClassifier:
+    """Claude vision on the Anthropic API. Credentials: ANTHROPIC_API_KEY (or an `ant auth login` profile)."""
+
+    def __init__(self, model=None, client=None):
+        self.model = model or os.environ.get('BUCKL_CLAUDE_MODEL', 'claude-opus-5-5')
+        self._client = client
+
+    @property
+    def ready(self):
+        return bool(self._client or os.environ.get('ANTHROPIC_API_KEY'))
+
+    def classify(self, jpeg: bytes) -> str:
+        import base64
+
+        import anthropic
+        client = self._client or anthropic.Anthropic()
+        response = client.messages.create(
+            model=self.model,
+            max_tokens=2000,                       # thinking is always on for this model; leave room
+            output_config={'effort': 'low'},       # a one-label classification needs little reasoning
+            messages=[{'role': 'user', 'content': [
+                {'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/jpeg',
+                                             'data': base64.standard_b64encode(jpeg).decode()}},
+                {'type': 'text', 'text': PROMPT}]}])
+        if response.stop_reason == 'refusal':
+            return 'unreadable'
+        return parse_label(''.join(b.text for b in response.content if b.type == 'text'))
+
+
+def make_classifier():
+    """BUCKL_CARCHECK=anthropic|bedrock picks one; otherwise use whichever has credentials."""
+    choice = os.environ.get('BUCKL_CARCHECK', '').lower()
+    if choice == 'anthropic' or (not choice and os.environ.get('ANTHROPIC_API_KEY')):
+        return AnthropicClassifier()
+    return BedrockClassifier()
+
+
 class BedrockClassifier:
     """Calls a Claude vision model on Amazon Bedrock with the Converse API."""
 
@@ -65,7 +102,8 @@ class BedrockClassifier:
 
     @property
     def ready(self):
-        return bool(self.model_id)
+        return bool(self.model_id and (os.environ.get('AWS_ACCESS_KEY_ID') or os.environ.get('AWS_PROFILE')
+                                       or self._client))
 
     def client(self):
         if self._client is None:
@@ -74,8 +112,8 @@ class BedrockClassifier:
         return self._client
 
     def classify(self, jpeg: bytes) -> str:
-        if not self.model_id:
-            raise RuntimeError('Set BEDROCK_VISION_MODEL_ID to run Car Check')
+        if not self.ready:
+            raise RuntimeError('Car Check needs ANTHROPIC_API_KEY, or BEDROCK_VISION_MODEL_ID + AWS keys')
         response = self.client().converse(
             modelId=self.model_id,
             messages=[{'role': 'user', 'content': [

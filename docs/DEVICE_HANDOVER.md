@@ -27,6 +27,8 @@ out of the demo video.
 | HTTPS tunnel + tool token | Working: `getDriverState` answers through the tunnel; without the token → 401 |
 | `/buckl/device/*` endpoints | Working over LAN and tunnel; tested |
 | Board voice → BUCKL speaks first | Needs the **RESTful API customer ID + secret** (Console → Developer Toolkit → RESTful API) |
+| Driver journey (pre-drive → ready → driving → summary) | Working end to end with the board's endpoints and the agent tools (tested live) |
+| Car Check | Code ready; needs `ANTHROPIC_API_KEY` **or** Bedrock model ID + AWS keys |
 | Board screen / button / camera | **Firmware tasks below** |
 
 ## What you need from the laptop person (never commit these)
@@ -34,7 +36,8 @@ out of the demo video.
 - `BASE`: the laptop on the LAN, `http://<laptop IP>:8000` (currently `http://172.24.102.74:8000`).
   If venue Wi-Fi blocks device-to-device traffic, use the tunnel `https://….trycloudflare.com` (it changes
   whenever cloudflared restarts) or put both on a phone hotspot.
-- `TOKEN`: `BUCKL_TOOL_TOKEN` from the laptop's `.env`. Send it as header `X-BUCKL-Token`.
+- `TOKEN`: `BUCKL_DEVICE_TOKEN` from the laptop's `.env`. Send it as header `X-BUCKL-Device-Token`.
+  (Not the tool token: that one goes to Agora's cloud. The board endpoints refuse it.)
 - Windows may show a firewall prompt for Python the first time the board connects. Allow it on private networks.
 
 ## 1. Agent Studio (5 min)
@@ -51,7 +54,7 @@ out of the demo video.
 Add to the Agora device firmware (`mybot-esp32s31` base, ESP-IDF 6.1). Use `esp_http_client` and cJSON; for an
 HTTPS tunnel URL, enable `esp_crt_bundle_attach`.
 
-**Screen:** every 300 ms `GET {BASE}/buckl/device/screen` with header `X-BUCKL-Token: {TOKEN}`:
+**Screen:** every 300 ms `GET {BASE}/buckl/device/screen` with header `X-BUCKL-Device-Token: {TOKEN}`:
 
 ```json
 {"state":"alarm","title":"WAKE UP","line":"Say \"I am OK\" or press AI (8s)","color":"#FF4D5E",
@@ -59,16 +62,26 @@ HTTPS tunnel URL, enable `esp_crt_bundle_attach`.
  "car":{"title":"Engine temperature","urgency":"Stop safely now","advice":"...","at":"2026-11-28T..."}}
 ```
 
-Draw: full-screen background `color`, big `title`, small `line` underneath. If `car` is present and its `at` changed,
+Draw: full-screen background `color`, big `title`, small `line` underneath, and `hint` (what the AI button does
+right now, e.g. `AI: start trip`) at the bottom. If `car` is present and its `at` changed,
 show `car.title` + `car.urgency` for 10 s. If `alarm` is true, flash the screen (the agent's voice does the
 talking). If the request fails 3 times in a row, show `NO LINK` in grey, because the driver has to know when BUCKL is
 blind.
 
-States: `alert` green · `tired` amber · `microsleep`/`alarm` red · `lost` grey (`NO FACE`) · `car_check` blue.
+States, in journey order:
+
+| `state` | Title | Colour | When |
+|---|---|---|---|
+| `predrive` | PRE-DRIVE CHECK | blue | Trip not started; the agent asks the 4 questions |
+| `ready` | READY TO DRIVE / BREAK FIRST / DON'T DRIVE | green / amber / red | Answers scored (`level` = safe/caution/high) |
+| `alert` · `tired` · `microsleep` · `alarm` · `lost` | ALERT · TIRED · EYES CLOSED · WAKE UP · NO FACE | green · amber · red · red · grey | Driving |
+| `car_check` | CAR CHECK | blue | Reading a warning light |
+| `summary` | TRIP DONE | purple | Trip ended; `line` = "34 min · 2 alerts", `verdict` = one sentence |
 
 **AI button:** on a **short press** (under 1 s), `POST {BASE}/buckl/device/button` (same header, empty body).
-The laptop decides: during an alert it means "I'm OK" (`{"action":"ok"}`), otherwise it runs Car Check
-(`{"action":"car_check"}`). Leave the firmware's long presses alone (in mybot: 3 s = Wi-Fi setup, 10 s = erase).
+The laptop decides what it means from the journey stage and answers with `action`:
+`start_trip` (pre-drive or ready), `ok` (during an alert), `car_check` (driving, no alert), `new_trip` (summary).
+The agent also has `startTrip` / `endTrip` tools, so "let's go" and "we've arrived" work by voice. Leave the firmware's long presses alone (in mybot: 3 s = Wi-Fi setup, 10 s = erase).
 
 **Keep the LCD's own voice states** (listening/speaking) if they exist: put them in a corner, not over BUCKL's.
 
@@ -90,16 +103,20 @@ python -m uvicorn buckl.server:app --host 0.0.0.0 --port 8000     # --host so th
 cloudflared tunnel --url http://localhost:8000                     # then BUCKL_PUBLIC_URL=<https url> in .env, restart
 ```
 `.env`: `BUCKL_VOICE=device`, `AGORA_APP_ID`, `AGORA_APP_CERTIFICATE`, `AGORA_CUSTOMER_ID`, `AGORA_CUSTOMER_SECRET`,
-`BUCKL_TOOL_TOKEN`, and `BUCKL_FRAME_SOURCE=push` once task B works.
-Test without the board: `curl -H "X-BUCKL-Token: $TOKEN" http://localhost:8000/buckl/device/screen`.
-The "Vehicle moving" toggle is still on the laptop dashboard (simulated: there is no motion sensor in this setup).
+`BUCKL_TOOL_TOKEN`, `BUCKL_DEVICE_TOKEN`, a Car Check key (`ANTHROPIC_API_KEY`, or `BEDROCK_VISION_MODEL_ID` +
+AWS keys), and `BUCKL_FRAME_SOURCE=push` once task B works.
+Test without the board: `curl -H "X-BUCKL-Device-Token: $DEVICE_TOKEN" http://localhost:8000/buckl/device/screen`.
+The debug dashboard has the same journey (Start/End trip, a pre-drive form if voice is down). Motion is simulated:
+starting the trip counts as moving; there is no motion sensor in this setup.
 
 ## Demo script (what the video shows, all on the board)
 
-1. Board greets: "Hi, I'm BUCKL…", driver answers the pre-drive questions by voice.
-2. Screen green `ALERT`. Driver closes eyes 2 s → screen red `WAKE UP` + countdown, board asks "Are you OK?"
-3. Driver presses AI (or says "I'm OK") → screen back to green.
-4. Driver holds a printed warning light to the camera, presses AI → screen blue → the board reads it out.
+1. Screen blue `PRE-DRIVE CHECK`. Board: "Hi, I'm BUCKL…". Driver answers the 4 questions by voice.
+2. Screen shows the verdict (e.g. amber `BREAK FIRST`), board reads the plan. Driver: "Let's go" (or presses AI).
+3. Screen green `ALERT`. Driver closes eyes 2 s → red `WAKE UP` + countdown, board asks "Are you OK?"
+4. Driver presses AI (or says "I'm OK") → back to green.
+5. Driver holds a printed warning light to the camera, presses AI → blue `CAR CHECK` → the board reads the advice.
+6. Driver: "We've arrived." → purple `TRIP DONE`, board reads the summary.
 
 ## Cut-offs
 - **12:45:** board voice not talking → laptop voice fallback (`BUCKL_VOICE=laptop`), screen task A continues.

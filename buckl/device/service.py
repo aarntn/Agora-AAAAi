@@ -9,7 +9,7 @@ import time
 from datetime import datetime, timezone
 
 from .agora import VoiceAgent
-from .carcheck import BedrockClassifier, finding_for
+from .carcheck import finding_for, make_classifier
 from .eyes import EyeConfig, EyeEngine, Signal
 from .motion import MotionTracker
 
@@ -25,7 +25,7 @@ class BucklService:
         self.board, self.face = board, face
         self.frames = frame_source or board          # board, or Webcam() fallback
         self.speaker = speaker or VoiceAgent()
-        self.classifier = classifier or BedrockClassifier()
+        self.classifier = classifier or make_classifier()
         self.announce = announce
         config = EyeConfig(max_frame_gap_ms=float(os.environ.get('BUCKL_MAX_FRAME_GAP_MS', 500)))
         self.eyes = EyeEngine(config)
@@ -41,6 +41,12 @@ class BucklService:
         self.errors = {'camera': '', 'imu': '', 'button': ''}
         self._button_seen: int | None = None
         self._last_state = 'alert'
+        # Driver journey: predrive -> ready -> driving -> summary -> (new trip) predrive
+        self.phase = 'predrive'
+        self.predrive: dict | None = None
+        self.trip_started: float | None = None
+        self.trip_events_from = 0
+        self.summary: dict | None = None
         self._stop = threading.Event()
         self._threads: list[threading.Thread] = []
 
@@ -92,6 +98,50 @@ class BucklService:
             self._event('alert_cancelled')
         return {'cancelled': active}
 
+    # ---- trip flow ----------------------------------------------------------------------------
+    def set_predrive(self, result: dict):
+        """Pre-drive answers scored (by voice tool or the debug form) -> show the verdict, wait to start."""
+        self.predrive = {k: result[k] for k in ('level', 'label', 'plan', 'reasons') if k in result}
+        if self.phase in ('predrive', 'ready', 'summary'):
+            self.phase = 'ready'
+        self._event('predrive', level=result.get('level'))
+        return self.predrive
+
+    def start_trip(self):
+        if self.phase == 'driving':
+            return {'phase': 'driving', 'started': False}
+        self.phase, self.moving, self.summary = 'driving', True, None
+        self.trip_started, self.trip_events_from = time.time(), len(self.events)
+        with self.lock:
+            self.eyes.set_moving(True)
+        self._event('trip_started', predrive=(self.predrive or {}).get('level', 'skipped'))
+        return {'phase': 'driving', 'started': True}
+
+    def end_trip(self):
+        if self.phase != 'driving':
+            return {'phase': self.phase, 'ended': False, 'summary': self.summary}
+        self.cancel_alert()
+        self.moving = False
+        with self.lock:
+            self.eyes.set_moving(False)
+        trip = [e['kind'] for e in self.events[self.trip_events_from:]]
+        minutes = max(0, round((time.time() - (self.trip_started or time.time())) / 60))
+        counts = {k: trip.count(k) for k in ('tired', 'microsleep', 'emergency_sms_simulated', 'harsh_brake', 'car_check')}
+        alerts = counts['tired'] + counts['microsleep']
+        verdict = ('Safe trip. No fatigue alerts.' if not alerts else
+                   'Rest before your next drive.' if counts['microsleep'] else 'You showed signs of tiredness. Rest before driving again.')
+        self.summary = {'minutes': minutes, 'alerts': alerts, **counts, 'verdict': verdict,
+                        'predrive': (self.predrive or {}).get('level', 'skipped')}
+        self.phase = 'summary'
+        self._event('trip_ended', alerts=alerts, minutes=minutes)
+        return {'phase': 'summary', 'ended': True, 'summary': self.summary}
+
+    def new_trip(self):
+        self.end_trip()
+        self.phase, self.predrive, self.summary, self.trip_started = 'predrive', None, None, None
+        self.moving = False
+        return {'phase': 'predrive'}
+
     # ---- motion -----------------------------------------------------------------------------
     def on_imu(self, accel, t):
         for kind in self.motion.update(t, accel):
@@ -140,7 +190,9 @@ class BucklService:
             'mode': self.motion.mode, 'driver_state': s.state, 'alarm': s.alarm, 'face_visible': s.face_visible,
             'eye_closed': round(s.eye_closed, 2), 'closed_seconds': round(s.closed_seconds, 1),
             'perclos': round(s.perclos, 3), 'yawns': s.yawns,
-            'moving': self.moving, 'moving_source': 'simulated toggle',
+            'moving': self.moving, 'moving_source': 'trip started (simulated motion)',
+            'phase': self.phase, 'predrive': self.predrive, 'summary': self.summary,
+            'trip_minutes': round((time.time() - self.trip_started) / 60, 1) if self.phase == 'driving' and self.trip_started else None,
             'countdown_seconds': remaining, 'emergency_sms': 'simulated, sent' if self.emergency_sent else None,
             'recent_harsh_brakes': sum(e['kind'] == 'harsh_brake' for e in self.events[-20:]),
             'tilt_deg': round(self.motion.tilt_deg, 1), 'fps': round(self.fps, 1),
