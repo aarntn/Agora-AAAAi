@@ -38,7 +38,7 @@ class BucklService:
         self.events: list[dict] = []
         self.car_check: dict | None = None
         self.fps = 0.0
-        self.errors = {'camera': '', 'imu': '', 'button': '', 'screen': ''}
+        self.errors = {'camera': '', 'imu': '', 'button': '', 'button_counter': '', 'screen': ''}
         self._button_seen: int | None = None
         self._last_state = 'alert'
         # Driver journey: predrive -> ready -> driving -> summary -> (new trip) predrive
@@ -195,9 +195,16 @@ class BucklService:
         if new <= 0:
             return
         self.board_seen['button'] = time.time()
-        if reset or new > 1:
-            self.errors['button'] = (f'button counter {"reset" if reset else f"jumped by {new}"}; '
-                                     'treated as one press')
+        anomalous = reset or new > 1
+        if anomalous:
+            alert = self.eyes.snapshot.alarm or self.countdown_until is not None or self.emergency_sent
+            if alert:
+                # Fail closed for the safety action: only a clean +1 press may acknowledge an alert.
+                self.errors['button_counter'] = (f'button counter {"reset" if reset else f"jumped by {new}"} '
+                                                 'during an alert: ignored; press again or say "I am OK"')
+                return
+            self.errors['button_counter'] = (f'button counter {"reset" if reset else f"jumped by {new}"}; '
+                                             'treated as one press')
         self.press_button()          # same meaning as on the firmware route: follows the journey stage
 
     # ---- car check --------------------------------------------------------------------------

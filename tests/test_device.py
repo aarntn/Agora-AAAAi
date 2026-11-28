@@ -370,11 +370,27 @@ def test_board_button_counter_anomalies_count_as_one_press_and_summary_survives_
     service, _ = make_service()
     service.on_button(5)                       # baseline
     service.on_button(9)                       # jump: one press, visible note
-    assert service.phase == 'driving' and 'jumped by 4' in service.errors['button']
+    assert service.phase == 'driving' and 'jumped by 4' in service.errors['button_counter']
     service.on_button(1)                       # board rebooted with one press: one press (Car Check)
-    assert 'reset' in service.errors['button'] and service.phase == 'driving'
+    assert 'reset' in service.errors['button_counter'] and service.phase == 'driving'
     service.on_button(1)                       # no change: nothing happens
     for _ in range(80):                        # flood the 50-event ring during the trip
         service._event('tired')
     summary = service.end_trip()['summary']
     assert summary['tired'] == 80 and summary['alerts'] == 80
+
+
+def test_anomalous_button_count_never_acknowledges_an_alert():
+    service, face = make_service()
+    service.start_trip()
+    for t in range(0, 2000, 66):
+        service.on_frame(b'x', t)
+    face.closed = True
+    for t in range(2000, 4000, 66):
+        service.on_frame(b'x', t)
+    assert service.countdown_until is not None
+    service.on_button(3)                       # baseline
+    service.on_button(7)                       # jump during alert: ignored for the safety action
+    assert service.countdown_until is not None and 'during an alert' in service.errors['button_counter']
+    service.on_button(8)                       # clean +1 press: "I'm OK"
+    assert service.countdown_until is None
