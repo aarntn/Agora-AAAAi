@@ -12,6 +12,16 @@ voice. The laptop is the brain: keep it out of the shot, or in a corner, never a
 | `http://localhost:8000/buckl/carcheck-sheet` | 6 warning lights + 1 blank. Print it, or show a card full screen on a phone |
 | `http://localhost:8000/buckl/` | Debug dashboard: camera, trip controls, events, **Laptop voice** |
 
+## Before every take: one command
+
+```bash
+.venv/bin/python device/demo_ready.py
+```
+Checks latest code, laptop + board on the same hotspot, board scripts (uploads and restarts the board if they
+are out of date), server, tunnel reaching this laptop, Agora keys, preflight, board taps / buzz / microphone,
+then resets to a fresh pre-drive with English alerts. Every FAIL line says what to do. Wait for
+**READY FOR THE TAKE**, then dashboard → Enable alarm sound → Laptop voice.
+
 ## 15 minutes before filming
 
 1. Board and laptop on the **same phone hotspot** (venue Wi-Fi blocks device-to-device). Board on Mosaico Claw;
