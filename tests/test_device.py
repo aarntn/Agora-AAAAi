@@ -192,3 +192,52 @@ def test_device_agent_link_without_credentials_never_raises(monkeypatch):
     monkeypatch.delenv('AGORA_CUSTOMER_ID', raising=False)
     link = DeviceAgentLink()
     assert link.speak('hi') is False and 'CUSTOMER' in link.last_error
+
+
+def test_esp_mosaico_screen_button_and_frame_push(monkeypatch):
+    """The board is the driver's UI: it reads /device/screen, posts its AI button and pushes JPEGs."""
+    import threading
+    import time
+    from buckl.device.sensors import PushFrames
+    monkeypatch.setenv('BUCKL_TOOL_TOKEN', 'secret')
+    monkeypatch.setenv('BUCKL_NO_AUTOSTART', '1')
+    from buckl.server import create_app as create_buckl_app
+    service, face = make_service()
+    service.frames = PushFrames(timeout_s=2)
+    client = TestClient(create_buckl_app(service))
+    headers = {'X-BUCKL-Token': 'secret'}
+    assert client.get('/buckl/device/screen').status_code == 401
+
+    screen = client.get('/buckl/device/screen', headers=headers).json()
+    assert screen['state'] == 'alert' and screen['color'].startswith('#') and screen['countdown'] is None
+
+    # microsleep while moving -> board shows WAKE UP with a countdown; AI button = "I'm OK"
+    service.moving = True
+    for t in range(0, 2000, 66):
+        service.on_frame(b'x', t)
+    face.closed = True
+    for t in range(2000, 4000, 66):
+        service.on_frame(b'x', t)
+    screen = client.get('/buckl/device/screen', headers=headers).json()
+    assert screen['state'] == 'alarm' and screen['alarm'] and screen['countdown'] is not None
+    assert client.post('/buckl/device/button', headers=headers).json() == {'action': 'ok', 'cancelled': True}
+
+    # no alert -> AI button starts Car Check
+    face.closed = False
+    service.eyes.acknowledge()
+    service.countdown_until = None
+    for t in range(4000, 5000, 66):
+        service.on_frame(b'x', t)
+    if service.eyes.snapshot.alarm:
+        service.cancel_alert()
+    assert client.post('/buckl/device/button', headers=headers).json()['action'] in ('car_check', 'ok')
+
+    # frame push reaches whoever is waiting in shot()
+    got = []
+    waiter = threading.Thread(target=lambda: got.append(service.frames.shot()))
+    waiter.start()
+    time.sleep(.1)
+    assert client.post('/buckl/device/frame', headers=headers, content=b'not a jpeg').status_code == 415
+    assert client.post('/buckl/device/frame', headers=headers, content=b'\xff\xd8board').json() == {'ok': True}
+    waiter.join(2)
+    assert got == [b'\xff\xd8board']

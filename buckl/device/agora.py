@@ -39,7 +39,8 @@ class DeviceAgentLink:
         self.app_id = os.environ.get('AGORA_APP_ID', '')
         self.auth = (os.environ.get('AGORA_CUSTOMER_ID', ''), os.environ.get('AGORA_CUSTOMER_SECRET', ''))
         self.channel = os.environ.get('AGORA_DEVICE_CHANNEL') or None
-        self.agent_id = os.environ.get('AGORA_DEVICE_AGENT_ID', '')
+        self.pinned = os.environ.get('AGORA_DEVICE_AGENT_ID', '')   # if set, never auto-replace
+        self.agent_id = self.pinned
         self.http = http or httpx.Client(timeout=5)
         self.last_error = ''
         self._found_at = 0.0
@@ -59,6 +60,8 @@ class DeviceAgentLink:
 
     def find(self, force=False):
         """Newest running agent. Re-checked at most every 15 s (a new conversation = a new agent)."""
+        if self.pinned:
+            return self.pinned
         if self.agent_id and not force and time.monotonic() - self._found_at < 15:
             return self.agent_id
         if not self.configured:

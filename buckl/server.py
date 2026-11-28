@@ -7,7 +7,10 @@ Voice modes (BUCKL_VOICE):
           BUCKL speaks through that agent (list-agents + speak REST).
   laptop  the backend starts an agent with the Agora Agents SDK and the dashboard joins with the
           laptop mic/speaker (workshop p.17 diagram).
-Frames (BUCKL_FRAME_SOURCE): webcam (laptop camera) or board (Mosaico Claw + device/buckl_probe.lua).
+Frames (BUCKL_FRAME_SOURCE): webcam (laptop camera), push (ESP-Mosaico firmware POSTs JPEGs to
+/buckl/device/frame) or board (Mosaico Claw + device/buckl_probe.lua).
+The ESP-Mosaico is the driver's UI: it polls /buckl/device/screen and posts its AI button to
+/buckl/device/button. Run with --host 0.0.0.0 so the board can reach the laptop on the LAN.
 """
 import os
 
@@ -18,7 +21,7 @@ from fastapi.responses import RedirectResponse
 load_dotenv()
 
 from .device.router import build_router  # noqa: E402
-from .device.sensors import Board, FaceReader, Webcam  # noqa: E402
+from .device.sensors import Board, FaceReader, PushFrames, Webcam  # noqa: E402
 from .device.service import BucklService  # noqa: E402
 
 
@@ -27,7 +30,8 @@ def create_app(service=None):
     if service is None:
         board = Board()
         source = os.environ.get('BUCKL_FRAME_SOURCE', 'webcam')
-        frames = board if source == 'board' else Webcam(int(os.environ.get('BUCKL_WEBCAM_INDEX', 0)))
+        frames = (board if source == 'board' else PushFrames() if source == 'push'
+                  else Webcam(int(os.environ.get('BUCKL_WEBCAM_INDEX', 0))))
         if frames is board and not board.configured:
             raise SystemExit('BUCKL_FRAME_SOURCE=board needs BUCKL_BOARD_URL')
         service = BucklService(board, face=FaceReader(), frame_source=frames)

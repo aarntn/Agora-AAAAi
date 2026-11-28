@@ -53,6 +53,28 @@ class Webcam:
         return self.cv2.imencode('.jpg', frame)[1].tobytes()
 
 
+class PushFrames:
+    """Frame source for BUCKL_FRAME_SOURCE=push: the ESP-Mosaico firmware POSTs JPEGs to
+    /buckl/device/frame and shot() hands each new one to the frame loop (or Car Check)."""
+
+    def __init__(self, timeout_s=1.0):
+        import threading
+        self.cond = threading.Condition()
+        self.jpeg, self.seq, self.timeout_s = b'', 0, timeout_s
+
+    def push(self, jpeg: bytes):
+        with self.cond:
+            self.jpeg, self.seq = jpeg, self.seq + 1
+            self.cond.notify_all()
+
+    def shot(self) -> bytes:
+        with self.cond:
+            start = self.seq
+            if not self.cond.wait_for(lambda: self.seq > start, timeout=self.timeout_s):
+                raise RuntimeError('No frames from the board (is it POSTing to /buckl/device/frame?)')
+            return self.jpeg
+
+
 class FaceReader:
     """MediaPipe Face Landmarker -> (eye_closed, jaw_open, face_visible), as model.worker.ts does."""
 

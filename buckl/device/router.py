@@ -10,6 +10,7 @@
 """
 import os
 import secrets
+import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -24,6 +25,37 @@ from .agora import SYSTEM_PROMPT, tools
 PAGE = Path(__file__).with_name('dashboard.html')
 
 
+SCREEN = {  # state -> (title, colour) for the ESP-Mosaico screen
+    'alert': ('ALERT', '#22C58B'), 'tired': ('TIRED', '#F5A524'), 'microsleep': ('EYES CLOSED', '#FF4D5E'),
+    'lost': ('NO FACE', '#64748B'), 'alarm': ('WAKE UP', '#FF4D5E'), 'car_check': ('CAR CHECK', '#0A9DFF'),
+}
+
+
+def screen_for(s, car=None):
+    """Everything the board's screen needs, flat and short (fits small LCD fonts)."""
+    key = 'car_check' if s['mode'] == 'car_check' else 'alarm' if s['alarm'] else s['driver_state']
+    title, colour = SCREEN.get(key, (key.upper(), '#64748B'))
+    countdown = None if s['countdown_seconds'] is None else int(-(-s['countdown_seconds'] // 1))
+    if countdown is not None:
+        line = f'Say "I am OK" or press AI ({countdown}s)'
+    elif s['emergency_sms']:
+        line = 'Contact alerted (demo). Pull over.'
+    elif key == 'car_check':
+        line = 'Show the warning light, press AI'
+    elif key == 'tired':
+        line = 'Take a 15-min break soon'
+    elif key == 'lost':
+        line = 'Face the camera'
+    else:
+        line = 'Driving' if s['moving'] else 'Parked'
+    out = {'state': key, 'title': title, 'line': line, 'color': colour, 'alarm': bool(s['alarm']),
+           'countdown': countdown, 'perclos': s['perclos'], 'fps': s['fps']}
+    if car and car.get('label') and car.get('at'):
+        out['car'] = {'title': car.get('title') or 'Unreadable', 'urgency': car.get('urgency_label', ''),
+                      'advice': (car.get('advice') or '')[:120], 'at': car['at']}
+    return out
+
+
 class Toggle(BaseModel):
     moving: bool
 
@@ -32,6 +64,10 @@ def local_only(request: Request):
     """Dashboard controls are for the laptop only. Requests through the cloudflared tunnel carry
     CF-Connecting-IP (or X-Forwarded-For), so they are refused here; the agent uses /tools with a token."""
     if request.headers.get('cf-connecting-ip') or request.headers.get('x-forwarded-for'):
+        raise HTTPException(403, 'Dashboard is local only')
+    # The server listens on 0.0.0.0 for the board, so also refuse other LAN machines.
+    host = request.client.host if request.client else ''
+    if host not in ('127.0.0.1', '::1', 'localhost', 'testclient'):
         raise HTTPException(403, 'Dashboard is local only')
 
 
@@ -156,6 +192,35 @@ def build_router(service) -> APIRouter:
         result = predrive_score(data)
         return {k: result[k] for k in ('level', 'label', 'reasons', 'plan', 'disclaimer')} | {
             'note': 'Voice check: no tap test or face reading.'}
+
+    # ---- ESP-Mosaico: the driver's screen, button and camera (X-BUCKL-Token) ----------------
+    @router.get('/device/screen')
+    def device_screen(x_buckl_token: str | None = Header(default=None)):
+        check(x_buckl_token)
+        return screen_for(service.state(), service.car_check)
+
+    @router.post('/device/button')
+    def device_button(x_buckl_token: str | None = Header(default=None)):
+        """AI button short press: "I'm OK" while an alert is running, otherwise Car Check."""
+        check(x_buckl_token)
+        s = service.state()
+        if s['alarm'] or s['countdown_seconds'] is not None or s['emergency_sms']:
+            return {'action': 'ok'} | service.cancel_alert()
+        service._event('ai_button')
+        threading.Thread(target=service.run_car_check, daemon=True).start()
+        return {'action': 'car_check'}
+
+    @router.post('/device/frame')
+    async def device_frame(request: Request, x_buckl_token: str | None = Header(default=None)):
+        check(x_buckl_token)
+        push = getattr(service.frames, 'push', None)
+        if push is None:
+            raise HTTPException(409, 'Set BUCKL_FRAME_SOURCE=push on the laptop to use board frames')
+        jpeg = await request.body()
+        if not jpeg.startswith(b'\xff\xd8'):
+            raise HTTPException(415, 'Body must be one JPEG image')
+        push(jpeg)
+        return {'ok': True}
 
     router.include_router(local)
     return router
